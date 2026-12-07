@@ -32,6 +32,7 @@ const MODE_PRESETS = {
   },
   body: {
     requiresUserInput: false,
+    skipPortraitStage: true,
     stageTwoPrompt: (userInput) => [
       'Create a high-end fitness photoshoot image.',
       'STRICT RULES:',
@@ -50,7 +51,7 @@ const MODE_PRESETS = {
       'Not sexualized, not explicit, but clearly fitness-focused.',
       'Do not add extra clothing layers unless required for policy compliance.',
       'POSE:',
-      'Natural couple pose, close and confident, with slight body contact and a professional fitness photoshoot vibe.',
+      'Use a natural fitness portrait pose. A solo source remains solo. For group photos, preserve each original person and their relative positions.',
       'VISUAL QUALITY:',
       'Soft studio lighting with subtle rim light, clean white or neutral background, ultra realistic skin texture, sharp focus, high detail.',
       'Modern premium fitness editorial aesthetic, youthful, stylish, contemporary, and visually polished.',
@@ -165,9 +166,10 @@ const MODE_PRESETS = {
   },
   pethuman: {
     requiresUserInput: false,
+    skipPortraitStage: true,
     stageTwoPrompt: (userInput) => [
       'Create a photorealistic humanized portrait inspired by the uploaded pet photo.',
-      'Preserve the pet identity through fur color, markings, eye color, expression, and overall personality.',
+      'Preserve each pet’s distinctive markings, eye color, expression, and overall personality in its human counterpart. Keep one counterpart per original pet and do not add unrelated people.',
       'Transform the pet into a believable human character while keeping the result elegant, modern, and realistic.',
       'If multiple pets are present, keep all individuals and do not merge or remove anyone.',
       'Avoid cartoon styling, mascot look, toy proportions, or face distortion.',
@@ -187,6 +189,7 @@ const MODE_PRESETS = {
   },
   interior: {
     requiresUserInput: false,
+    skipPortraitStage: true,
     stageTwoPrompt: (userInput) => [
       'Create a photorealistic interior redesign based on the uploaded room photo.',
       'Preserve the room layout, perspective, major furniture placement, and natural structure as much as possible.',
@@ -364,10 +367,16 @@ const buildOpenAiFigurePrompt = (userInput) => [
 ].join(' ');
 
 const buildStageTwoPrompt = (mode, userInput, provider = 'openai') => {
-  if (mode === 'figure' && provider === 'openai') {
-    return buildOpenAiFigurePrompt(userInput);
-  }
-  return MODE_PRESETS[mode].stageTwoPrompt(userInput);
+  const stylePrompt = mode === 'figure' && provider === 'openai'
+    ? buildOpenAiFigurePrompt(userInput)
+    : MODE_PRESETS[mode].stageTwoPrompt(userInput);
+  if (['modelcut', 'interior', 'pethuman'].includes(mode)) return stylePrompt;
+  return [
+    'Edit the attached source photo. Treat it as the sole reference for the people in the result.',
+    'Keep exactly the same number of people. Never add, replace, merge, or remove a person.',
+    'Keep each person recognizable through their facial geometry, skin tone, apparent age, and distinctive features. Preserve their hair, including its color and fringe, unless the requested style changes it.',
+    stylePrompt
+  ].join(' ');
 };
 
 const buildBodySafetyFallbackPrompt = (userInput) => [
@@ -378,7 +387,7 @@ const buildBodySafetyFallbackPrompt = (userInput) => [
   'Female styling should use sports bra, fitted shorts, or comparable athletic gym wear when allowed by policy.',
   'Male styling may use a shirtless athletic upper body when non-explicit and clearly fitness-focused, with fitted training shorts.',
   'If policy requires more coverage, use fitted performance gym wear without changing the overall fitness editorial intent.',
-  'Natural couple pose, clean studio background, soft studio lighting, sharp focus, realistic skin texture.',
+  'Use a natural pose with clean studio lighting and realistic skin texture. Keep exactly the people in the source photo; never add another person.',
   'Modern, stylish, contemporary fitness campaign aesthetic.',
   'Do not remove any person.',
   'Do not create a toy, figure, or plastic look.',
@@ -390,7 +399,7 @@ export const generatePrompt = (mode, userInput = '') => {
   const safeMode = assertMode(mode);
   const safeInput = sanitizeUserInput(userInput);
   return {
-    stageOnePrompt: buildStageOnePrompt(),
+    stageOnePrompt: null,
     stageTwoPrompt: buildStageTwoPrompt(safeMode, safeInput)
   };
 };
@@ -409,18 +418,6 @@ const editWithOpenAi = async ({ imageBuffer, mimeType, fileName, prompt }) => {
     ...(/^gpt-image-1(\.|$|-)/.test(OPENAI_IMAGE_MODEL) ? { input_fidelity: 'high' } : {})
   });
   return decodeImageResult(response, 'OpenAI image edit');
-};
-
-const generateWithOpenAi = async ({ prompt }) => {
-  const response = await getOpenAiClient().images.generate({
-    model: OPENAI_IMAGE_MODEL,
-    prompt,
-    size: OUTPUT_SIZE,
-    quality: 'high',
-    output_format: 'png',
-    background: 'opaque'
-  });
-  return decodeImageResult(response, 'OpenAI image generate');
 };
 
 const editWithXai = async ({ imageBuffer, mimeType, prompt }) => {
@@ -453,18 +450,6 @@ const editImage = async ({ provider, imageBuffer, mimeType, fileName, prompt }) 
     return editWithXai({ imageBuffer, mimeType, prompt });
   }
   throw new Error('unsupported provider');
-};
-
-const generateOpenAiBodyImage = async ({ userInput }) => {
-  const prompt = buildStageTwoPrompt('body', userInput, 'openai');
-  const result = await generateWithOpenAi({ prompt });
-  return {
-    ...result,
-    attempts: 1,
-    prompt,
-    stageOnePrompt: null,
-    stageOneRevisedPrompt: null
-  };
 };
 
 const generateStageOnePortrait = async ({ provider, imageBuffer, mimeType, originalFilename }) => (
@@ -536,34 +521,8 @@ export const generateAiImage = async ({
     getXaiClient();
   }
 
-  if (safeProvider === 'openai' && safeMode === 'body') {
-    try {
-      const generated = await generateOpenAiBodyImage({
-        userInput: safeUserInput
-      });
-
-      const outputFileName = `${id}-${safeProvider}-${safeMode}.png`;
-      const outputPath = path.join(outputDir, outputFileName);
-      await fs.writeFile(outputPath, generated.buffer);
-
-      return {
-        provider: safeProvider,
-        mode: safeMode,
-        userInput: safeUserInput,
-        prompt: generated.prompt,
-        revisedPrompt: generated.revisedPrompt,
-        stageOnePrompt: generated.stageOnePrompt,
-        stageOneRevisedPrompt: generated.stageOneRevisedPrompt,
-        retryCount: generated.attempts,
-        fileName: outputFileName,
-        filePath: outputPath
-      };
-    } catch (error) {
-      // Fall back to the original edit pipeline when text-to-image fails or produces no usable asset.
-    }
-  }
-
-  const stageOne = modeConfig.skipPortraitStage
+  const useOriginal = safeProvider === 'openai' || modeConfig.skipPortraitStage;
+  const stageOne = useOriginal
     ? { buffer: imageBuffer, mimeType, revisedPrompt: null }
     : await generateStageOnePortrait({
       provider: safeProvider,
@@ -591,7 +550,7 @@ export const generateAiImage = async ({
     userInput: safeUserInput,
     prompt: stageTwo.prompt,
     revisedPrompt: stageTwo.revisedPrompt,
-    stageOnePrompt: modeConfig.skipPortraitStage ? null : buildStageOnePrompt(),
+    stageOnePrompt: useOriginal ? null : buildStageOnePrompt(),
     stageOneRevisedPrompt: stageOne.revisedPrompt,
     retryCount: stageTwo.attempts,
     fileName: outputFileName,
