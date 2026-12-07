@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { AlertCircle, Check, Download, ImagePlus, LoaderCircle, RefreshCw, Share2, UploadCloud, X } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, Download, ImagePlus, LoaderCircle, RefreshCw, Share2, UploadCloud, X } from 'lucide-react';
 import { Autoplay, Pagination } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
@@ -729,8 +729,8 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
   // still preserved so translated dictionaries can be added incrementally.
   const modeContentMap = localizedModeContent(locale);
   const stepCopy = locale === 'ko'
-    ? { style: '1. 스타일 선택', other: '다른 스타일 선택', upload: '2. ', prompt: '3. ', go: '4. 아래 버튼을 눌러 만들기' }
-    : { style: '1. Choose a style', other: 'More styles', upload: '2. ', prompt: '3. ', go: '4. Tap the button below to create' };
+    ? { style: '1. 스타일 선택', upload: '2. ', prompt: '3. ', go: '4. 아래 버튼을 눌러 만들기' }
+    : { style: '1. Choose a style', upload: '2. ', prompt: '3. ', go: '4. Tap the button below to create' };
   const uiLabels = locale === 'ko' ? { mode: '모드', moreExamples: '스타일별 샘플 갤러리' } : locale === 'en' ? EN_LABELS : (LOCALIZED_UI[locale as keyof typeof LOCALIZED_UI] ?? EN_LABELS);
   const generatorCopy = ({
     en: { upload: 'Upload image', uploadHint: 'Drag or click to choose an image.', uploadPrompt: 'Upload an image', change: 'Change image', ready: 'Your final image is ready.', saveHint: 'Save the high-resolution original and share it on your profile or social media.', save: 'Save', share: 'Share' },
@@ -1240,38 +1240,22 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
     <div className="relative min-h-screen bg-[radial-gradient(circle_at_top,_rgba(251,191,36,0.14),_transparent_28%),linear-gradient(180deg,_#fffaf5_0%,_#fff_42%,_#f8fafc_100%)] pb-40 text-slate-900">
       <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-4 px-4 py-3 sm:gap-8 sm:px-6 sm:py-6 lg:px-8 lg:py-10">
         <section className={`${lockMode ? 'hidden' : ''} sm:rounded-[28px] sm:border sm:border-white/70 sm:bg-white/85 sm:p-3 sm:shadow-[0_20px_60px_rgba(15,23,42,0.08)] sm:backdrop-blur`}>
-          <div className="hidden">
-            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">{uiLabels.mode}</span>
-            <span className="text-xs font-medium text-slate-500">{modeContentMap[mode].tabLabel}</span>
-          </div>
-
           <div className="sm:hidden">
-            <p className="mb-2 text-sm font-bold text-slate-900">{stepCopy.style}</p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMode('figure')}
-                className={`shrink-0 rounded-full border px-4 py-2.5 text-sm font-semibold transition duration-200 ${
-                  mode === 'figure'
-                    ? 'border-slate-950 bg-slate-950 text-white shadow-lg shadow-slate-950/10'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
-                }`}
-              >
-                {modeContentMap.figure.tabLabel}
-              </button>
+            <label className="mb-2 block text-sm font-bold text-slate-900" htmlFor="ai-image-style">
+              {stepCopy.style}
+            </label>
+            <div className="relative">
               <select
-                aria-label={stepCopy.style}
-                value={mode === 'figure' ? '' : mode}
-                onChange={(event) => { if (event.target.value) setMode(event.target.value as Mode); }}
-                className={`min-w-0 flex-1 rounded-full border px-4 py-2.5 text-sm font-semibold outline-none transition ${
-                  mode !== 'figure' ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-600'
-                }`}
+                id="ai-image-style"
+                value={mode}
+                onChange={(event) => setMode(event.target.value as Mode)}
+                className="min-h-12 w-full appearance-none rounded-2xl border border-slate-300 bg-white py-3 pl-4 pr-12 text-[16px] font-semibold text-slate-950 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700"
               >
-                <option value="" disabled>{stepCopy.other}</option>
-                {MODE_ORDER.filter((tabMode) => tabMode !== 'figure').map((tabMode) => (
-                  <option key={tabMode} value={tabMode} className="text-slate-900">{modeContentMap[tabMode].tabLabel}</option>
+                {MODE_ORDER.map((tabMode) => (
+                  <option key={tabMode} value={tabMode}>{modeContentMap[tabMode].tabLabel}</option>
                 ))}
               </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-600" />
             </div>
           </div>
 
