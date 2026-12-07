@@ -126,6 +126,7 @@ app.use('/files', express.static(rootDir));
 
 // Credit money and login tokens must never live under the public /files mount.
 let creditStore = null;
+let playTestImageCredits = null;
 if (process.env.CREDITS_ENABLED === 'true' || process.env.CREDITS_DB_PATH) {
   const { CreditStore } = await import('./credits/store.js');
   const filename = path.resolve(process.env.CREDITS_DB_PATH || path.join(thisDir, '..', 'private-credit-data', 'wallets.sqlite'));
@@ -162,7 +163,7 @@ if (process.env.CREDITS_ENABLED === 'true' || process.env.CREDITS_DB_PATH) {
 } else {
   if (process.env.CREDITS_LOGIN_DATABASE_URL) {
     const { installPostgresCreditLogin } = await import('./credits/postgres-login.js');
-    installPostgresCreditLogin(app);
+    playTestImageCredits = installPostgresCreditLogin(app);
   }
   app.get('/credits/config', (_req, res) => res.json({ enabled: false, valueKrw: 1000, packs: CREDIT_PACKS.map(p => ({ ...p, available: false })), tools: {} }));
 }
@@ -2181,6 +2182,7 @@ app.post('/generate', async (req, res) => {
 });
 
 app.post('/ai-image-generator/generate', upload.single('image'), async (req, res) => {
+  let restorePlayTestCredit;
   try {
     if (!req.file?.buffer) {
       return res.status(400).json({ error: 'image file is required (field name: image)' });
@@ -2205,6 +2207,11 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
     const userInput = sanitizeUserInput(req.body?.userInput ?? '');
     const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId.trim() : '';
     let order = null;
+    if (req.body?.playTestRequest !== undefined) {
+      if (!playTestImageCredits) return res.status(503).json({ error: '테스트 지갑을 연결할 수 없습니다.' });
+      if (orderId) return res.status(400).json({ error: '하나의 결제 방식만 선택해 주세요.' });
+      restorePlayTestCredit = await playTestImageCredits.charge(req);
+    }
 
     if (orderId) {
       order = await refreshOrderFromPolarIfNeeded(db.orders.get(orderId));
@@ -2274,6 +2281,10 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
         job.status = order?.paymentMode === 'credits' && job.imageUrl ? 'done' : 'failed';
         job.completedAt = new Date().toISOString();
         job.error = error instanceof Error ? error.message : 'ai image generation failed';
+        if (restorePlayTestCredit) {
+          try { await restorePlayTestCredit(); }
+          catch { console.error('[credits/play] could not restore image credits', generationId); }
+        }
         if (order?.id) {
           if (order.paymentMode === 'credits') creditStore.finish(order.id, Boolean(job.imageUrl));
           const currentOrder = db.orders.get(order.id) ?? order;
@@ -2296,6 +2307,11 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
     });
   } catch (error) {
     if (req.creditClaimed) creditStore.finish(req.creditClaimed, false);
+    if (restorePlayTestCredit) {
+      try { await restorePlayTestCredit(); }
+      catch { console.error('[credits/play] could not restore image credits before queuing'); }
+    }
+    if (error.status) return res.status(error.status).json({ error: error.message });
     return res.status(500).json({ error: `ai image generate failed: ${error.message}` });
   }
 });

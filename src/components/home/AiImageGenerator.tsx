@@ -811,6 +811,8 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
     xai: true
   });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const playTestInFlight = useRef(false);
+  const inAndroidPlayTest = typeof navigator !== 'undefined' && navigator.userAgent.includes('ManytoolPlayTest/1');
 
   const activeContent = modeContentMap[mode];
   const activeUserInput = userInputs[mode] ?? '';
@@ -1038,7 +1040,8 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       return;
     }
 
-    if (paymentMode === 'polar') {
+    let generationOrderId = currentOrderId;
+    if (!inAndroidPlayTest && paymentMode === 'polar') {
       if (!isPolarBaseReady) {
         setIsModalOpen(true);
         setGenerationPhase('error');
@@ -1050,8 +1053,10 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
           await persistDraftForCheckout();
           const checkout = await requestBaseCheckout();
           if (checkout.paid) {
+            generationOrderId = checkout.orderId ?? null;
+            if (!generationOrderId) throw new Error('결제 주문을 확인하지 못했습니다.');
             setIsPaid(true);
-            setCurrentOrderId(checkout.orderId ?? null);
+            setCurrentOrderId(generationOrderId);
           } else if (checkout.checkoutUrl) {
             window.location.href = checkout.checkoutUrl;
             return;
@@ -1067,6 +1072,10 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       }
     }
 
+    if (inAndroidPlayTest) {
+      if (playTestInFlight.current) return;
+      playTestInFlight.current = true;
+    }
     setActiveProvider(provider);
     setIsModalOpen(true);
     setGenerationPhase('payment');
@@ -1084,13 +1093,16 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       formData.append('provider', provider);
       formData.append('mode', mode);
       formData.append('userInput', safeInput);
-      if (currentOrderId) {
-        formData.append('orderId', currentOrderId);
+      if (inAndroidPlayTest) {
+        formData.append('playTestRequest', crypto.randomUUID());
+      } else if (generationOrderId) {
+        formData.append('orderId', generationOrderId);
       }
 
       const response = await fetch(`${API_BASE}/ai-image-generator/generate`, {
         method: 'POST',
-        body: formData
+        body: formData,
+        ...(inAndroidPlayTest ? { credentials: 'include' } : {})
       });
 
       const payload = await response.json().catch(() => null);
@@ -1113,6 +1125,8 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
     } catch (error) {
       setGenerationPhase('error');
       setErrorMessage(error instanceof Error ? error.message : '알 수 없는 오류가 발생했습니다.');
+    } finally {
+      playTestInFlight.current = false;
     }
   };
 
@@ -1479,12 +1493,13 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 sm:flex-row">
           <button
             type="button"
-            disabled={!uploadedImage || !providerReadiness[DEFAULT_PROVIDER] || (paymentMode === 'polar' && !isPolarBaseReady)}
+            data-manytool-image-generate
+            disabled={!uploadedImage || !providerReadiness[DEFAULT_PROVIDER] || (!inAndroidPlayTest && paymentMode === 'polar' && !isPolarBaseReady)}
             onClick={() => {
               void handleGenerate(DEFAULT_PROVIDER);
             }}
-            className={`flex-1 rounded-[22px] px-6 py-4 text-base font-bold text-white shadow-[0_20px_45px_rgba(15,23,42,0.18)] transition sm:text-lg ${
-              !uploadedImage || !providerReadiness[DEFAULT_PROVIDER] || (paymentMode === 'polar' && !isPolarBaseReady)
+            className={`min-w-0 flex-1 truncate rounded-2xl px-4 py-3.5 text-base font-bold text-white transition ${
+              !uploadedImage || !providerReadiness[DEFAULT_PROVIDER] || (!inAndroidPlayTest && paymentMode === 'polar' && !isPolarBaseReady)
                 ? 'cursor-not-allowed bg-slate-300'
                 : 'bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 hover:scale-[1.01]'
             }`}

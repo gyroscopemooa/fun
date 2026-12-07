@@ -107,7 +107,8 @@ public class MainActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSafeBrowsingEnabled(true); s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(true); s.setGeolocationEnabled(false); s.setMediaPlaybackRequiresUserGesture(true);
-        s.setUserAgentString(s.getUserAgentString() + " ManytoolAndroidDev/0.1");
+        s.setUserAgentString(s.getUserAgentString() + " ManytoolAndroidDev/0.1"
+            + (BuildConfig.PLAY_BILLING_TEST ? " ManytoolPlayTest/1" : ""));
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onCreateWindow(WebView v, boolean dialog, boolean gesture, android.os.Message result) {
@@ -277,8 +278,10 @@ public class MainActivity extends Activity {
             + "var href=node.tagName==='A'?(node.getAttribute('href')||''):'';"
             + "var logout=label==='로그아웃'||label==='Sign out'||node.dataset.manytoolNativeSignedIn==='true';"
             + "var login=label==='로그인'||label==='Sign in'||label==='ログイン'||/^\\/account\\/?(?:[?#].*)?$/.test(href);"
-            + "var credits=compact==='충전'||compact==='+충전'||compact==='크레딧충전';"
-            + "var paidAction=/((AI|ManyTool).*(생성|Generate)|사용하기|Use now)/i.test(label);"
+            + "var credits=node.matches('#mt-nav button[data-key=charge]')||compact==='충전'||compact==='+충전'||compact==='크레딧충전';"
+            + "var paidAction=/^(사용하기|Use now)(?:\\s|$)/i.test(label);"
+            + "if(node.matches('button[data-manytool-image-generate]'))return;"
+            + "if(paidAction&&node.matches('#mt-nav button[data-key=pay]')){var generate=document.querySelector('button[data-manytool-image-generate]');if(generate){event.preventDefault();event.stopImmediatePropagation();if(!generate.disabled)generate.click();return;}}"
             + "if(!login&&!credits&&!logout&&!paidAction)return;event.preventDefault();event.stopImmediatePropagation();"
             + "if(logout&&window.ManytoolNative&&window.ManytoolNative.postMessage)window.ManytoolNative.postMessage(JSON.stringify({id:'native_sign_out',command:'signOut'}));else openNativeCredits();"
             + "},true);})();";

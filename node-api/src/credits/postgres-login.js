@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { installGoogleCreditRoutes } from './google.js';
 import { installPostgresPlayRoutes } from './postgres-play.js';
+import { createPlayTestImageCredits } from './play-test-image.js';
 
 const sessionCookie = 'manytool_credit_session';
 const sessionToken = req => /(?:^|;\s*)manytool_credit_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
@@ -91,4 +92,5 @@ export function installPostgresCreditLogin(app, env = process.env) {
       res.status(503).json({ error: '로그아웃을 처리하지 못했습니다.' });
     }
   });
+  return createPlayTestImageCredits({ store, origin, env, authenticate: req => store.authenticate(sessionToken(req)) });
 }
