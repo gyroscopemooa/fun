@@ -11,9 +11,19 @@ export class PostgresCreditLoginStore {
     this.database = database;
   }
 
+  async query(sql, values) {
+    try {
+      return await this.database.query(sql, values);
+    } catch (error) {
+      const code = /^[A-Z0-9_]{2,80}$/.test(error.code ?? '') ? error.code : error.name;
+      console.error('[credits/login] database request failed', code);
+      throw failure('로그인 저장소에 연결하지 못했습니다.', 503);
+    }
+  }
+
   async rateLimit(key, maximum, duration) {
     const now = Date.now();
-    const { rows } = await this.database.query(
+    const { rows } = await this.query(
       `INSERT INTO manytool_credits.limits AS limits (key, count, expires) VALUES ($1, 1, $2)
        ON CONFLICT (key) DO UPDATE SET
          count = CASE WHEN limits.expires <= $3 THEN 1 ELSE limits.count + 1 END,
@@ -27,13 +37,13 @@ export class PostgresCreditLoginStore {
   async token(email, kind, ttl) {
     const raw = randomBytes(32).toString('hex');
     const now = Date.now();
-    await this.database.query('DELETE FROM manytool_credits.tokens WHERE expires <= $1', [now]);
-    await this.database.query('INSERT INTO manytool_credits.tokens (hash, email, kind, expires) VALUES ($1, $2, $3, $4)', [hash(raw), email, kind, now + ttl]);
+    await this.query('DELETE FROM manytool_credits.tokens WHERE expires <= $1', [now]);
+    await this.query('INSERT INTO manytool_credits.tokens (hash, email, kind, expires) VALUES ($1, $2, $3, $4)', [hash(raw), email, kind, now + ttl]);
     return raw;
   }
 
   async authenticate(raw, kind = 'session', consume = false) {
-    const { rows } = await this.database.query(consume
+    const { rows } = await this.query(consume
       ? 'DELETE FROM manytool_credits.tokens WHERE hash=$1 AND kind=$2 AND expires>$3 RETURNING email'
       : 'SELECT email FROM manytool_credits.tokens WHERE hash=$1 AND kind=$2 AND expires>$3',
     [hash(raw), kind, Date.now()]);
@@ -42,7 +52,7 @@ export class PostgresCreditLoginStore {
   }
 
   async logout(raw) {
-    await this.database.query('DELETE FROM manytool_credits.tokens WHERE hash=$1', [hash(raw)]);
+    await this.query('DELETE FROM manytool_credits.tokens WHERE hash=$1', [hash(raw)]);
   }
 }
 
