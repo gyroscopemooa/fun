@@ -1565,6 +1565,27 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
 
             {generationPhase === 'done' && resultImageUrl && (
               <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => { void handleDownloadResult(); }}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
+                  >
+                    <Download className="h-4 w-4" />
+                    {generatorCopy.save}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { void handleShareResultV2(); }}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-900 transition hover:bg-slate-50"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    {generatorCopy.share}
+                  </button>
+                </div>
+                {resultActionMessage ? (
+                  <p className="text-center text-xs font-medium text-slate-500">{resultActionMessage}</p>
+                ) : null}
                 <div className="flex items-center justify-between rounded-3xl border border-slate-200 bg-slate-50 px-4 py-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Engine</p>
@@ -1606,27 +1627,6 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
                   <p className="text-sm font-semibold text-emerald-700">{generatorCopy.ready}</p>
                   <p className="mt-1 text-sm text-emerald-600">{generatorCopy.saveHint}</p>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => { void handleDownloadResult(); }}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
-                  >
-                    <Download className="h-4 w-4" />
-                    {generatorCopy.save}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { void handleShareResultV2(); }}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-900 transition hover:bg-slate-50"
-                  >
-                    <Share2 className="h-4 w-4" />
-                    {generatorCopy.share}
-                  </button>
-                </div>
-                {resultActionMessage ? (
-                  <p className="text-center text-xs font-medium text-slate-500">{resultActionMessage}</p>
-                ) : null}
                 <div className={`${lockMode ? 'hidden' : ''} rounded-3xl border border-slate-200 bg-white px-4 py-3`}>
                   <p className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
                     <RefreshCw className="h-3.5 w-3.5" />
