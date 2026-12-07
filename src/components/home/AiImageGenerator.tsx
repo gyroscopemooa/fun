@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { downloadBlob } from '../../lib/browser-download';
+import { createImageShareCard } from '../../lib/image-share-card';
 import { AlertCircle, Check, ChevronDown, Download, ImagePlus, LoaderCircle, RefreshCw, Share2, UploadCloud, X } from 'lucide-react';
 import { Autoplay, Pagination } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -1159,13 +1160,15 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
     setIsPromptExpanded(false);
   };
 
-  const handleDownloadResult = async () => {
+  const handleDownloadResult = async (asCard: boolean) => {
     if (!resultImageUrl) return;
     try {
       const response = await fetch(resultImageUrl);
       if (!response.ok) throw new Error('download failed');
       const blob = await response.blob();
-      downloadBlob(blob, `manytool-ai-${mode}-${Date.now()}.png`);
+      const file = asCard ? await createImageShareCard(blob) : blob;
+      const extension = asCard ? 'jpg' : 'png';
+      downloadBlob(file, `manytool-ai-${mode}-${Date.now()}.${extension}`);
       // Android reports the outcome after its native file picker returns.
       setResultActionMessage(/ManytoolAndroid/i.test(navigator.userAgent) ? '' : feedbackCopy.saved);
     } catch {
@@ -1522,11 +1525,11 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
-                    onClick={() => { void handleDownloadResult(); }}
+                    onClick={() => { void handleDownloadResult(true); }}
                     className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
                   >
                     <Download className="h-4 w-4" />
-                    {generatorCopy.save}
+                    {locale === 'ko' ? '결과 카드 저장' : 'Save result card'}
                   </button>
                   <button
                     type="button"
@@ -1537,6 +1540,13 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
                     {generatorCopy.share}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => { void handleDownloadResult(false); }}
+                  className="inline-flex min-h-10 items-center px-2 text-sm font-medium text-slate-600 underline underline-offset-4 hover:text-slate-950"
+                >
+                  {locale === 'ko' ? '결과 이미지만 저장' : 'Save image only'}
+                </button>
                 {resultActionMessage ? (
                   <p className="text-center text-xs font-medium text-slate-500">{resultActionMessage}</p>
                 ) : null}
