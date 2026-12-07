@@ -1,0 +1,71 @@
+import { createHash, randomBytes } from 'node:crypto';
+import pg from 'pg';
+import { installGoogleCreditRoutes } from './google.js';
+
+const sessionCookie = 'manytool_credit_session';
+const hash = value => createHash('sha256').update(String(value)).digest('hex');
+const failure = (message, status) => Object.assign(new Error(message), { status });
+
+export class PostgresCreditLoginStore {
+  constructor(database) {
+    this.database = database;
+  }
+
+  async rateLimit(key, maximum, duration) {
+    const now = Date.now();
+    const { rows } = await this.database.query(
+      `INSERT INTO manytool_credits.limits AS limits (key, count, expires) VALUES ($1, 1, $2)
+       ON CONFLICT (key) DO UPDATE SET
+         count = CASE WHEN limits.expires <= $3 THEN 1 ELSE limits.count + 1 END,
+         expires = CASE WHEN limits.expires <= $3 THEN EXCLUDED.expires ELSE limits.expires END
+       WHERE limits.expires <= $3 OR limits.count < $4 RETURNING count`,
+      [key, now + duration, now, maximum]
+    );
+    if (!rows.length) throw failure('잠시 후 다시 시도해주세요.', 429);
+  }
+
+  async token(email, kind, ttl) {
+    const raw = randomBytes(32).toString('hex');
+    const now = Date.now();
+    await this.database.query('DELETE FROM manytool_credits.tokens WHERE expires <= $1', [now]);
+    await this.database.query('INSERT INTO manytool_credits.tokens (hash, email, kind, expires) VALUES ($1, $2, $3, $4)', [hash(raw), email, kind, now + ttl]);
+    return raw;
+  }
+
+  async authenticate(raw, kind = 'session', consume = false) {
+    const { rows } = await this.database.query(consume
+      ? 'DELETE FROM manytool_credits.tokens WHERE hash=$1 AND kind=$2 AND expires>$3 RETURNING email'
+      : 'SELECT email FROM manytool_credits.tokens WHERE hash=$1 AND kind=$2 AND expires>$3',
+    [hash(raw), kind, Date.now()]);
+    if (!rows.length) throw failure('로그인이 필요합니다.', 401);
+    return rows[0].email;
+  }
+
+  async logout(raw) {
+    await this.database.query('DELETE FROM manytool_credits.tokens WHERE hash=$1', [hash(raw)]);
+  }
+}
+
+export function installPostgresCreditLogin(app, env = process.env) {
+  const url = new URL(env.CREDITS_LOGIN_DATABASE_URL);
+  if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('Invalid credit login database URL');
+  for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'ssl']) url.searchParams.delete(key);
+  const pool = new pg.Pool({ connectionString: url.href, ssl: { rejectUnauthorized: true }, max: 3, connectionTimeoutMillis: 5000, statement_timeout: 7000 });
+  pool.on('error', () => console.error('[credits/login] idle database connection failed'));
+  const store = new PostgresCreditLoginStore(pool);
+  const origin = new URL(env.PUBLIC_WEB_BASE_URL || 'https://manytool.net').origin;
+  const cookie = (value, age) => `${sessionCookie}=${value}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${age}`;
+  installGoogleCreditRoutes(app, { store, env, origin, cookie });
+  app.post('/credits/logout', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (req.headers.origin !== origin) return res.status(403).json({ error: '허용되지 않은 요청입니다.' });
+    try {
+      const raw = /(?:^|;\s*)manytool_credit_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
+      if (raw) await store.logout(raw);
+      res.setHeader('Set-Cookie', cookie('', 0));
+      res.json({ ok: true });
+    } catch {
+      res.status(503).json({ error: '로그아웃을 처리하지 못했습니다.' });
+    }
+  });
+}

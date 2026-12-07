@@ -160,6 +160,10 @@ if (process.env.CREDITS_ENABLED === 'true' || process.env.CREDITS_DB_PATH) {
     next();
   });
 } else {
+  if (process.env.CREDITS_LOGIN_DATABASE_URL) {
+    const { installPostgresCreditLogin } = await import('./credits/postgres-login.js');
+    installPostgresCreditLogin(app);
+  }
   app.get('/credits/config', (_req, res) => res.json({ enabled: false, valueKrw: 1000, packs: CREDIT_PACKS.map(p => ({ ...p, available: false })), tools: {} }));
 }
 
