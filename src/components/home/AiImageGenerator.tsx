@@ -1174,59 +1174,34 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
   };
 
   const handleShareResult = async () => {
-    if (!resultImageUrl || typeof window === 'undefined') return;
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: 'ManyTool AI Result',
-          text: 'ManyTool AI로 생성한 이미지입니다.',
-          url: resultImageUrl
-        });
-        setResultActionMessage(feedbackCopy.shared);
-        return;
-      }
-      await navigator.clipboard.writeText(resultImageUrl);
-      setResultActionMessage(feedbackCopy.copied);
-    } catch {
-      setResultActionMessage(feedbackCopy.shareFailed);
-    }
-  };
+    if (!resultImageUrl) return;
+    const page = new URL('https://manytool.net');
+    page.pathname = window.location.pathname;
+    const shareUrl = page.href;
+    const title = activeContent.title;
+    const bridge = (window as Window & {
+      ManytoolNative?: { postMessage: (message: string) => void };
+    }).ManytoolNative;
 
-  const handleShareResultV2 = async () => {
-    if (!resultImageUrl || typeof window === 'undefined') return;
-    const sharePageUrl = window.location.href;
-    const shareText = `ManyTool AI result\nPage: ${sharePageUrl}\nImage: ${resultImageUrl}`;
+    setResultActionMessage('');
     try {
+      if (/ManytoolAndroid/i.test(navigator.userAgent) && bridge?.postMessage) {
+        bridge.postMessage(JSON.stringify({
+          id: crypto.randomUUID(),
+          command: 'shareText',
+          text: `${title} · ManyTool\n${shareUrl}`
+        }));
+        return;
+      }
       if (navigator.share) {
-        try {
-          const response = await fetch(resultImageUrl);
-          if (!response.ok) throw new Error('share download failed');
-          const blob = await response.blob();
-          const extension = blob.type === 'image/jpeg' ? 'jpg' : 'png';
-          const file = new File([blob], `manytool-ai-${mode}.${extension}`, { type: blob.type || 'image/png' });
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              title: 'ManyTool AI Result',
-              text: `ManyTool AI generated image\n${sharePageUrl}`,
-              files: [file]
-            });
-            setResultActionMessage(feedbackCopy.shared);
-            return;
-          }
-        } catch {
-          // Fall back to page link sharing.
-        }
-        await navigator.share({
-          title: 'ManyTool AI Result',
-          text: shareText,
-          url: sharePageUrl
-        });
+        await navigator.share({ title, url: shareUrl });
         setResultActionMessage(feedbackCopy.shared);
         return;
       }
-      await navigator.clipboard.writeText(shareText);
-      setResultActionMessage(feedbackCopy.copied);
-    } catch {
+      await navigator.clipboard.writeText(shareUrl);
+      setResultActionMessage(locale === 'ko' ? 'ManyTool 링크를 복사했어요.' : 'ManyTool link copied.');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       setResultActionMessage(feedbackCopy.shareFailed);
     }
   };
@@ -1555,7 +1530,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
                   </button>
                   <button
                     type="button"
-                    onClick={() => { void handleShareResultV2(); }}
+                    onClick={() => { void handleShareResult(); }}
                     className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-900 transition hover:bg-slate-50"
                   >
                     <Share2 className="h-4 w-4" />
