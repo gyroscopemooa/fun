@@ -1021,7 +1021,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       return;
     }
     // Open checkout before entering generation state. A payment choice is not an AI failure.
-    if (window.manytoolAiUnavailable && window.manytoolShowPaymentChoices) {
+    if (!inAndroidPlayTest && window.manytoolAiUnavailable && window.manytoolShowPaymentChoices) {
       setIsModalOpen(false);
       setErrorMessage('');
       window.manytoolShowPaymentChoices();
