@@ -7,7 +7,7 @@ const fail = (message, status) => Object.assign(new Error(message), { status });
 export function createPlayTestImageCredits({ store, authenticate, origin, env }) {
   const testers = new Set((env.PLAY_INTERNAL_TEST_EMAILS ?? '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean));
   return {
-    async charge(req) {
+    async charge(req, beforeDebit) {
       if (req.headers.origin !== origin) throw fail('허용되지 않은 요청입니다.', 403);
       const email = await authenticate(req);
       if (env.PLAY_INTERNAL_TEST_ENABLED !== 'true' || !testers.has(email)) {
@@ -15,6 +15,7 @@ export function createPlayTestImageCredits({ store, authenticate, origin, env })
       }
       const key = req.body?.playTestRequest;
       if (typeof key !== 'string' || !/^[0-9a-f-]{36}$/.test(key)) throw fail('요청 번호가 올바르지 않습니다.', 400);
+      beforeDebit?.(email);
       const wallet = playTestWallet(email);
       const id = 'play-test-image:' + createHash('sha256').update(JSON.stringify([wallet, key])).digest('hex');
       const { rowCount } = await store.query(`

@@ -230,6 +230,12 @@ test('real API execution claims once and restores failed generation without exte
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.ok(ready, logs.slice(-2000));
+    const unpaidImage = new FormData();
+    unpaidImage.append('mode', 'figure');
+    unpaidImage.append('image', new Blob(['test-image'], { type: 'image/png' }), 'test.png');
+    const unpaidResponse = await fetch(`${base}/ai-image-generator/generate`, { method: 'POST', body: unpaidImage });
+    assert.equal(unpaidResponse.status, 402);
+
     const paid = await fetch(`${base}/credits/purchase`, { method: 'POST', headers: { Origin: 'https://manytool.net', Cookie: `manytool_credit_session=${session}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ productType: 'ai_personal_color', requestKey: 'integration-request-1', amount: 1 }) });
     assert.equal(paid.status, 201); const purchase = await paid.json();
     assert.equal(store.balance(email), 5);

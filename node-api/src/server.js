@@ -7,6 +7,8 @@ import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
 import { v4 as uuidv4 } from 'uuid';
+import sharp from 'sharp';
+import { createAiImageLimits } from './commerce/aiImageLimits.js';
 import { Webhook } from 'standardwebhooks';
 import { db } from './store.js';
 import { generateCommerceDetailPage } from './commerce/detailPage.js';
@@ -65,6 +67,11 @@ const logSecurityEvent = (event, details = {}) => {
 const thisFile = fileURLToPath(import.meta.url);
 const thisDir = path.dirname(thisFile);
 const rootDir = path.resolve(thisDir, '..', 'node-api-storage');
+const aiImageLimits = createAiImageLimits({
+  journal: path.join(rootDir, '.ai-image-budget.jsonl'),
+  dailyBudgetCents: Number(process.env.AI_IMAGE_DAILY_BUDGET_CENTS ?? 2500),
+  callReserveCents: Number(process.env.AI_IMAGE_CALL_RESERVE_CENTS ?? 100)
+});
 const originalDir = path.join(rootDir, 'originals');
 const generatedDir = path.join(rootDir, 'generated');
 const reportsDir = path.join(rootDir, 'reports');
@@ -1321,6 +1328,7 @@ const getAiImageJobPayload = (job) => {
     imageUrl: job.imageUrl ?? null,
     prompt: job.prompt ?? null,
     revisedPrompt: job.revisedPrompt ?? null,
+    creditRestored: Boolean(job.creditRestored),
     error: job.error ?? null
   };
 };
@@ -1996,6 +2004,8 @@ const refreshOrderFromPolarIfNeeded = async (order) => {
 
   try {
     const checkout = await fetchPolarCheckout(order.polarCheckoutId);
+    const current = db.orders.get(order.id);
+    if (current && current.status !== 'pending') return current;
     const nextStatus = resolveOrderStatusFromPolarCheckout(checkout);
     if (nextStatus === order.status) return order;
 
@@ -2183,6 +2193,7 @@ app.post('/generate', async (req, res) => {
 
 app.post('/ai-image-generator/generate', upload.single('image'), async (req, res) => {
   let restorePlayTestCredit;
+  let releaseAccount;
   try {
     if (!req.file?.buffer) {
       return res.status(400).json({ error: 'image file is required (field name: image)' });
@@ -2206,11 +2217,21 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
     }
     const userInput = sanitizeUserInput(req.body?.userInput ?? '');
     const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId.trim() : '';
+    const isPlayTest = req.body?.playTestRequest !== undefined;
+    if (!orderId && !isPlayTest) return res.status(402).json({ error: '이미지 생성에 결제 또는 크레딧이 필요합니다.' });
+    if (mode === 'free' && !userInput) return res.status(400).json({ error: '자유형 모드는 스타일 설명이 필요합니다.' });
+    const metadata = await sharp(req.file.buffer, { limitInputPixels: 25000000 }).metadata().catch(() => null);
+    const mimeTypes = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+    if (!metadata || !mimeTypes[metadata.format] || (metadata.pages ?? 1) > 1) {
+      return res.status(400).json({ error: 'JPG, PNG, WebP 정지 이미지 파일을 업로드해 주세요.' });
+    }
     let order = null;
-    if (req.body?.playTestRequest !== undefined) {
+    if (isPlayTest) {
       if (!playTestImageCredits) return res.status(503).json({ error: '테스트 지갑을 연결할 수 없습니다.' });
       if (orderId) return res.status(400).json({ error: '하나의 결제 방식만 선택해 주세요.' });
-      restorePlayTestCredit = await playTestImageCredits.charge(req);
+      restorePlayTestCredit = await playTestImageCredits.charge(req, email => {
+        releaseAccount = aiImageLimits.start(email);
+      });
     }
 
     if (orderId) {
@@ -2218,11 +2239,20 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
       if (!order) {
         return res.status(404).json({ error: 'order not found' });
       }
-      if (order.status !== 'paid') {
+      if (order.productType !== 'base') return res.status(400).json({ error: 'invalid order product type' });
+      if (order.status !== 'paid' || !['credits', 'polar'].includes(order.paymentMode)) {
         return res.status(402).json({ error: 'payment required', status: order.status });
       }
+      order = db.orders.get(orderId) ?? order;
+      const existing = db.aiImageJobs.get(order.aiImageJobId);
+      if (existing && existing.status !== 'failed') {
+        return res.status(202).json({ ok: true, jobId: existing.id, status: existing.status });
+      }
+      if (order.paymentMode === 'polar' && order.aiImageJobId && !existing) {
+        return res.status(409).json({ error: '기존 이미지 생성 요청을 확인해 주세요.' });
+      }
+      releaseAccount = aiImageLimits.start(normalizeEmail(order.customerEmail) || order.id);
       if (order.paymentMode === 'credits') {
-        if (order.productType !== 'base') return res.status(400).json({ error: 'invalid order product type' });
         claimCreditExecution(req, order);
       }
     }
@@ -2244,6 +2274,10 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
       error: null
     };
     db.aiImageJobs.set(generationId, job);
+    if (order) {
+      order = { ...order, aiImageJobId: generationId };
+      db.orders.set(order.id, order);
+    }
 
     void (async () => {
       job.status = 'processing';
@@ -2255,9 +2289,10 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
           mode,
           userInput,
           imageBuffer: req.file.buffer,
-          mimeType: req.file.mimetype,
+          mimeType: mimeTypes[metadata.format],
           originalFilename: req.file.originalname,
-          outputDir: generatedDir
+          outputDir: generatedDir,
+          beforeProviderCall: aiImageLimits.reserveCall
         });
         job.status = 'done';
         job.completedAt = new Date().toISOString();
@@ -2278,15 +2313,16 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
           await sendAiImageResultEmailIfNeeded({ order: nextOrder, job });
         }
       } catch (error) {
-        job.status = order?.paymentMode === 'credits' && job.imageUrl ? 'done' : 'failed';
         job.completedAt = new Date().toISOString();
         job.error = error instanceof Error ? error.message : 'ai image generation failed';
-        if (restorePlayTestCredit) {
-          try { await restorePlayTestCredit(); }
+        if (restorePlayTestCredit && !job.imageUrl) {
+          try {
+            await restorePlayTestCredit();
+            job.creditRestored = true;
+          }
           catch { console.error('[credits/play] could not restore image credits', generationId); }
         }
         if (order?.id) {
-          if (order.paymentMode === 'credits') creditStore.finish(order.id, Boolean(job.imageUrl));
           const currentOrder = db.orders.get(order.id) ?? order;
           db.orders.set(order.id, {
             ...currentOrder,
@@ -2294,7 +2330,18 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
             aiImageEmailStatus: 'failed',
             aiImageEmailError: job.error
           });
+          if (order.paymentMode === 'credits') {
+            try {
+              creditStore.finish(order.id, Boolean(job.imageUrl));
+              job.creditRestored = creditStore.state(order.id) === 'refunded';
+            } catch (settlementError) {
+              console.error('[ai-image] credit settlement failed', generationId, settlementError);
+            }
+          }
         }
+      } finally {
+        job.status = job.imageUrl ? 'done' : 'failed';
+        releaseAccount?.(Boolean(job.imageUrl));
       }
     })();
 
@@ -2306,6 +2353,7 @@ app.post('/ai-image-generator/generate', upload.single('image'), async (req, res
       status: 'queued'
     });
   } catch (error) {
+    releaseAccount?.();
     if (req.creditClaimed) creditStore.finish(req.creditClaimed, false);
     if (restorePlayTestCredit) {
       try { await restorePlayTestCredit(); }

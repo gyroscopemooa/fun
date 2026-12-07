@@ -264,7 +264,7 @@ let xaiClient = null;
 const getOpenAiClient = () => {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error('OPENAI_API_KEY is missing');
-  openAiClient ??= new OpenAI({ apiKey });
+  openAiClient ??= new OpenAI({ apiKey, maxRetries: 0, timeout: 120000 });
   return openAiClient;
 };
 
@@ -282,8 +282,7 @@ const bufferToDataUrl = (buffer, mimeType) => `data:${mimeType};base64,${buffer.
 
 const ensureOk = async (response, label) => {
   if (response.ok) return;
-  const detail = await response.text().catch(() => '');
-  throw new Error(`${label} failed: ${response.status} ${detail}`.trim());
+  throw Object.assign(new Error(`${label} failed: ${response.status}`), { providerStatus: response.status });
 };
 
 const decodeImageResult = async (result, label) => {
@@ -379,22 +378,6 @@ const buildStageTwoPrompt = (mode, userInput, provider = 'openai') => {
   ].join(' ');
 };
 
-const buildBodySafetyFallbackPrompt = (userInput) => [
-  'Create a premium fitness editorial photoshoot based on the uploaded image.',
-  'Preserve original faces, identity, gender, and all individuals exactly.',
-  'Keep the result realistic and photorealistic.',
-  'Athletic, toned, healthy physique with natural proportions.',
-  'Female styling should use sports bra, fitted shorts, or comparable athletic gym wear when allowed by policy.',
-  'Male styling may use a shirtless athletic upper body when non-explicit and clearly fitness-focused, with fitted training shorts.',
-  'If policy requires more coverage, use fitted performance gym wear without changing the overall fitness editorial intent.',
-  'Use a natural pose with clean studio lighting and realistic skin texture. Keep exactly the people in the source photo; never add another person.',
-  'Modern, stylish, contemporary fitness campaign aesthetic.',
-  'Do not remove any person.',
-  'Do not create a toy, figure, or plastic look.',
-  'No face distortion, no extra limbs, no deformation.',
-  userInput ? `additional detail: ${userInput}` : null
-].filter(Boolean).join(' ');
-
 export const generatePrompt = (mode, userInput = '') => {
   const safeMode = assertMode(mode);
   const safeInput = sanitizeUserInput(userInput);
@@ -423,6 +406,7 @@ const editWithOpenAi = async ({ imageBuffer, mimeType, fileName, prompt }) => {
 const editWithXai = async ({ imageBuffer, mimeType, prompt }) => {
   const response = await fetch('https://api.x.ai/v1/images/edits', {
     method: 'POST',
+    signal: AbortSignal.timeout(120000),
     headers: {
       Authorization: `Bearer ${process.env.XAI_API_KEY?.trim()}`,
       'Content-Type': 'application/json'
@@ -452,8 +436,8 @@ const editImage = async ({ provider, imageBuffer, mimeType, fileName, prompt }) 
   throw new Error('unsupported provider');
 };
 
-const generateStageOnePortrait = async ({ provider, imageBuffer, mimeType, originalFilename }) => (
-  editImage({
+const generateStageOnePortrait = async ({ edit, provider, imageBuffer, mimeType, originalFilename }) => (
+  edit({
     provider,
     imageBuffer,
     mimeType,
@@ -462,39 +446,28 @@ const generateStageOnePortrait = async ({ provider, imageBuffer, mimeType, origi
   })
 );
 
-const generateStageTwoImage = async ({ provider, mode, portraitBuffer, portraitMimeType = 'image/png', userInput, retryCount = 1 }) => {
+const generateStageTwoImage = async ({ edit, provider, mode, portraitBuffer, portraitMimeType = 'image/png', userInput }) => {
   const prompt = buildStageTwoPrompt(mode, userInput, provider);
-  const fallbackPrompt = mode === 'body' ? buildBodySafetyFallbackPrompt(userInput) : null;
-  let lastError = null;
-
-  for (let attempt = 0; attempt <= retryCount; attempt += 1) {
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const activePrompt = (
-        mode === 'body'
-        && fallbackPrompt
-        && lastError instanceof Error
-        && /safety|sexual/i.test(lastError.message)
-      )
-        ? fallbackPrompt
-        : prompt;
-      const result = await editImage({
+      const result = await edit({
         provider,
         imageBuffer: portraitBuffer,
         mimeType: portraitMimeType,
         fileName: `portrait-${mode}-stage-two.${portraitMimeType.split('/')[1] || 'png'}`,
-        prompt: activePrompt
+        prompt
       });
       return {
         ...result,
-        attempts: attempt + 1,
-        prompt: activePrompt
+        attempts: attempt,
+        prompt
       };
     } catch (error) {
-      lastError = error;
+      if (attempt === 2 || ![429, 502, 503, 504].includes(error.providerStatus ?? error.status)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 1500));
     }
   }
 
-  throw lastError ?? new Error('stage two image generation failed');
 };
 
 export const generateAiImage = async ({
@@ -505,7 +478,8 @@ export const generateAiImage = async ({
   mimeType,
   originalFilename,
   outputDir,
-  id
+  id,
+  beforeProviderCall
 }) => {
   const safeProvider = assertProvider(provider);
   const safeMode = assertMode(mode);
@@ -522,9 +496,14 @@ export const generateAiImage = async ({
   }
 
   const useOriginal = safeProvider === 'openai' || modeConfig.skipPortraitStage;
+  const edit = (options) => {
+    beforeProviderCall?.();
+    return editImage(options);
+  };
   const stageOne = useOriginal
     ? { buffer: imageBuffer, mimeType, revisedPrompt: null }
     : await generateStageOnePortrait({
+      edit,
       provider: safeProvider,
       imageBuffer,
       mimeType,
@@ -532,12 +511,12 @@ export const generateAiImage = async ({
     });
 
   const stageTwo = await generateStageTwoImage({
+    edit,
     provider: safeProvider,
     mode: safeMode,
     portraitBuffer: stageOne.buffer,
     portraitMimeType: stageOne.mimeType ?? 'image/png',
-    userInput: safeUserInput,
-    retryCount: 1
+    userInput: safeUserInput
   });
 
   const outputFileName = `${id}-${safeProvider}-${safeMode}.png`;

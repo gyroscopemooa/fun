@@ -575,6 +575,24 @@ const USER_INPUT_MAX_LENGTH = 50;
 const AI_IMAGE_PRICE_CENTS = 399;
 const AI_IMAGE_CURRENCY = 'USD';
 const AI_IMAGE_DRAFT_STORAGE_KEY = 'manytool-ai-image-draft-v1';
+const AI_IMAGE_JOB_STORAGE_KEY = 'manytool-ai-image-job-v1';
+
+const rememberAiImageJob = (jobId: string | null) => {
+  try {
+    if (jobId) window.localStorage.setItem(AI_IMAGE_JOB_STORAGE_KEY, jobId);
+    else window.localStorage.removeItem(AI_IMAGE_JOB_STORAGE_KEY);
+  } catch {
+    // Some browser contexts disable persistent storage.
+  }
+};
+
+const rememberedAiImageJob = () => {
+  try {
+    return window.localStorage.getItem(AI_IMAGE_JOB_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+};
 
 const buildExamplePlaceholder = (mode: Mode) => {
   const paletteMap = {
@@ -652,13 +670,18 @@ const pollAiImageJob = async (jobId: string) => {
   while ((Date.now() - startedAt) < JOB_TIMEOUT_MS) {
     const response = await fetch(`${API_BASE}/ai-image-generator/job/${jobId}`);
     const payload = await response.json().catch(() => null);
+    if (response.status === 404 || payload?.job?.status === 'failed' || payload?.job?.status === 'done') {
+      if (rememberedAiImageJob() === jobId) rememberAiImageJob(null);
+    }
     if (!response.ok || !payload?.job) {
       throw new Error(payload?.error ?? '생성 상태를 불러오지 못했습니다.');
     }
     const data = payload as JobResponse;
     if (data.job.status === 'done') return data.job;
     if (data.job.status === 'failed') {
-      throw new Error(data.job.error || '이미지 생성에 실패했습니다.');
+      const message = data.job.error || '이미지 생성에 실패했습니다.';
+      const creditRestored = Boolean(payload.job.creditRestored);
+      throw Object.assign(new Error(creditRestored ? `${message} 차감한 크레딧을 돌려드렸습니다.` : message), { creditRestored });
     }
     await sleep(JOB_POLL_MS);
   }
@@ -814,7 +837,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
   });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const promptInputRef = useRef<HTMLInputElement | null>(null);
-  const playTestInFlight = useRef(false);
+  const generationInFlight = useRef(false);
   const inAndroidPlayTest = typeof navigator !== 'undefined' && navigator.userAgent.includes('ManytoolPlayTest/1');
 
   const activeContent = modeContentMap[mode];
@@ -926,12 +949,15 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
   useEffect(() => {
     if (typeof window === 'undefined' || !API_BASE) return;
     const params = new URLSearchParams(window.location.search);
-    const jobId = params.get('jobId');
-    if (!jobId) return;
+    const linkedJobId = params.get('jobId');
+    const jobId = linkedJobId || rememberedAiImageJob();
+    if (!jobId || !/^[0-9a-f-]{36}$/i.test(jobId)) return;
 
     let cancelled = false;
 
     void (async () => {
+      setIsModalOpen(true);
+      setGenerationPhase('generating');
       try {
         const job = await pollAiImageJob(jobId);
         if (cancelled) return;
@@ -939,11 +965,18 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
         setResultImageUrl(resolveResultUrl(job.imageUrl || ''));
         setIsModalOpen(true);
         setGenerationPhase('done');
-      } catch {
-        // Ignore invalid result links and keep the page usable.
-      } finally {
+        setIsPaid(false);
+        setCurrentOrderId(null);
+      } catch (error) {
         if (!cancelled) {
-          window.history.replaceState({}, '', window.location.pathname);
+          setGenerationPhase('error');
+          setErrorMessage(error instanceof Error ? error.message : '생성 상태를 확인하지 못했습니다.');
+        }
+      } finally {
+        if (!cancelled && linkedJobId) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('jobId');
+          window.history.replaceState({}, '', url);
         }
       }
     })();
@@ -1013,7 +1046,22 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
     return payload;
   };
 
+
   const handleGenerate = async (provider: Provider) => {
+    if (generationInFlight.current) return;
+    generationInFlight.current = true;
+    try {
+      await startGeneration(provider);
+    } finally {
+      generationInFlight.current = false;
+    }
+  };
+
+  const startGeneration = async (provider: Provider) => {
+    if (rememberedAiImageJob()) {
+      window.location.reload();
+      return;
+    }
     if (!uploadedImage) return;
 
     const safeInput = sanitizeInputForClient(activeUserInput);
@@ -1044,7 +1092,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
     }
 
     let generationOrderId = currentOrderId;
-    if (!inAndroidPlayTest && paymentMode === 'polar') {
+    if (!inAndroidPlayTest) {
       if (!isPolarBaseReady) {
         setIsModalOpen(true);
         setGenerationPhase('error');
@@ -1075,10 +1123,6 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       }
     }
 
-    if (inAndroidPlayTest) {
-      if (playTestInFlight.current) return;
-      playTestInFlight.current = true;
-    }
     setActiveProvider(provider);
     setIsModalOpen(true);
     setGenerationPhase('payment');
@@ -1114,11 +1158,12 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       }
 
       const data = payload as GenerateResponse;
+      rememberAiImageJob(data.jobId);
       const job = await pollAiImageJob(data.jobId);
       setResultPrompt(job.revisedPrompt || job.prompt || '');
       setResultImageUrl(resolveResultUrl(job.imageUrl || ''));
       setGenerationPhase('done');
-      if (paymentMode === 'polar') {
+      if (!inAndroidPlayTest) {
         setIsPaid(false);
         setCurrentOrderId(null);
       }
@@ -1126,10 +1171,12 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
         window.sessionStorage.removeItem(AI_IMAGE_DRAFT_STORAGE_KEY);
       }
     } catch (error) {
+      if (error instanceof Error && 'creditRestored' in error && error.creditRestored) {
+        setIsPaid(false);
+        setCurrentOrderId(null);
+      }
       setGenerationPhase('error');
       setErrorMessage(error instanceof Error ? error.message : '알 수 없는 오류가 발생했습니다.');
-    } finally {
-      playTestInFlight.current = false;
     }
   };
 
