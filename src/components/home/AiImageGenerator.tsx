@@ -813,6 +813,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
     xai: true
   });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const promptInputRef = useRef<HTMLInputElement | null>(null);
   const playTestInFlight = useRef(false);
   const inAndroidPlayTest = typeof navigator !== 'undefined' && navigator.userAgent.includes('ManytoolPlayTest/1');
 
@@ -1348,10 +1349,12 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
               </div>
               <input
                 type="text"
+                ref={promptInputRef}
                 value={activeUserInput}
+                lang={locale}
                 maxLength={USER_INPUT_MAX_LENGTH}
                 onChange={(event) => {
-                  const nextValue = sanitizeInputForClient(event.target.value);
+                  const nextValue = event.currentTarget.value;
                   setUserInputs((current) => ({
                     ...current,
                     [mode]: nextValue
@@ -1624,6 +1627,17 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
                     </p>
                   </div>
                 ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeModal();
+                    requestAnimationFrame(() => promptInputRef.current?.scrollIntoView({ block: 'center' }));
+                  }}
+                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 hover:border-slate-500"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  {locale === 'ko' ? '다시 만들기' : 'Make another'}
+                </button>
               </div>
             )}
 
