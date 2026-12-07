@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { downloadBlob } from '../../lib/browser-download';
 import { AlertCircle, Check, ChevronDown, Download, ImagePlus, LoaderCircle, RefreshCw, Share2, UploadCloud, X } from 'lucide-react';
 import { Autoplay, Pagination } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -1164,15 +1165,9 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       const response = await fetch(resultImageUrl);
       if (!response.ok) throw new Error('download failed');
       const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = `manytool-ai-${mode}-${Date.now()}.png`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(objectUrl);
-      setResultActionMessage(feedbackCopy.saved);
+      downloadBlob(blob, `manytool-ai-${mode}-${Date.now()}.png`);
+      // Android reports the outcome after its native file picker returns.
+      setResultActionMessage(/ManytoolAndroid/i.test(navigator.userAgent) ? '' : feedbackCopy.saved);
     } catch {
       setResultActionMessage(feedbackCopy.saveFailed);
     }
