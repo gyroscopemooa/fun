@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { JWT } from 'google-auth-library';
-import { PostgresPlayLedger } from './postgres-play-ledger.js';
+import { PostgresPlayLedger, playTestWallet } from './postgres-play-ledger.js';
 
 const products = new Map([1, 5, 10, 100].map(credits => [`credits_${credits}`, credits]));
 const sessionToken = req => /(?:^|;\s*)manytool_credit_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
@@ -58,7 +58,7 @@ export function installPostgresPlayRoutes(app, { store, origin, env = process.en
   app.get('/credits/play/catalog', authenticated(async (_req, res, email, isTester) => {
     res.json({ enabled: isTester && canStartPurchase(), recoveryAvailable: isTester, accountBinding: isTester ? binding(email) : '',
       products: isTester ? Array.from(products, ([productId, credits]) => ({ productId, credits })) : [],
-      balance: await store.balance(email) });
+      testOnly: isTester, balance: await store.balance(isTester ? playTestWallet(email) : email) });
   }));
 
   app.post('/credits/play/verify', authenticated(async (req, res, email, isTester) => {
@@ -101,7 +101,7 @@ export function installPostgresPlayRoutes(app, { store, origin, env = process.en
         consumptionPending = false;
       } catch { /* The persisted receipt allows the same token to retry safely. */ }
     }
-    res.json({ balance: await store.balance(email), consumptionPending });
+    res.json({ balance: await store.balance(playTestWallet(email)), consumptionPending });
   }));
 
   let reconciling = false;
