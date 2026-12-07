@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { installGoogleCreditRoutes } from './google.js';
 
@@ -60,7 +61,11 @@ export function installPostgresCreditLogin(app, env = process.env) {
   const url = new URL(env.CREDITS_LOGIN_DATABASE_URL);
   if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('Invalid credit login database URL');
   for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'ssl']) url.searchParams.delete(key);
-  const pool = new pg.Pool({ connectionString: url.href, ssl: { rejectUnauthorized: true }, max: 3, connectionTimeoutMillis: 5000, statement_timeout: 7000 });
+  const ssl = { rejectUnauthorized: true };
+  if (url.hostname.endsWith('.pooler.supabase.com') || /^db\.[a-z0-9]+\.supabase\.co$/.test(url.hostname)) {
+    ssl.ca = readFileSync(new URL('./supabase-postgres-ca.crt', import.meta.url));
+  }
+  const pool = new pg.Pool({ connectionString: url.href, ssl, max: 3, connectionTimeoutMillis: 5000, statement_timeout: 7000 });
   pool.on('error', () => console.error('[credits/login] idle database connection failed'));
   const store = new PostgresCreditLoginStore(pool);
   const origin = new URL(env.PUBLIC_WEB_BASE_URL || 'https://manytool.net').origin;
