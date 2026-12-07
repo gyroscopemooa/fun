@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { installGoogleCreditRoutes } from './google.js';
+import { installPostgresPlayRoutes } from './postgres-play.js';
 
 const sessionCookie = 'manytool_credit_session';
 const sessionToken = req => /(?:^|;\s*)manytool_credit_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
@@ -77,17 +78,7 @@ export function installPostgresCreditLogin(app, env = process.env) {
   const origin = new URL(env.PUBLIC_WEB_BASE_URL || 'https://manytool.net').origin;
   const cookie = (value, age) => `${sessionCookie}=${value}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${age}`;
   installGoogleCreditRoutes(app, { store, env, origin, cookie });
-  app.get('/credits/play/catalog', async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    if (req.headers.origin !== origin) return res.status(403).json({ error: '허용되지 않은 요청입니다.' });
-    try {
-      const email = await store.authenticate(sessionToken(req));
-      const balance = await store.balance(email);
-      res.json({ enabled: false, recoveryAvailable: false, accountBinding: '', products: [], balance });
-    } catch (error) {
-      res.status(error.status ?? 503).json({ error: error.status ? error.message : '크레딧 잔액을 조회하지 못했습니다.' });
-    }
-  });
+  installPostgresPlayRoutes(app, { store, origin, env });
   app.post('/credits/logout', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (req.headers.origin !== origin) return res.status(403).json({ error: '허용되지 않은 요청입니다.' });
