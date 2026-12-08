@@ -22,7 +22,7 @@ const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE?.trim() || (import.meta.en
 const locale = detectLocale(Astro.url.pathname);
 const localizedCopy = {
   ko: {
-    title: 'AI 퍼스널컬러 자가진단 | 사진 업로드·카메라 촬영 분석 | ManyTool', description: '모바일 카메라 촬영 또는 사진 업로드로 시작하는 AI 퍼스널컬러 자가진단. OpenAI 기반으로 톤 분석, 추천 컬러, 메이크업, 헤어 컬러 가이드를 확인하세요.',
+    title: 'AI 퍼스널컬러 자가진단 | 사진 업로드·카메라 촬영 분석 | ManyTool', description: '모바일 카메라 촬영 또는 사진 업로드로 시작하는 AI 퍼스널컬러 자가진단. 톤 분석, 추천 컬러, 메이크업, 헤어 컬러 가이드를 확인하세요.',
     badge: '모바일 촬영 지원', heading: 'AI 퍼스널컬러 자가진단', intro: '업로드뿐 아니라 카메라 촬영으로도 바로 시작할 수 있게 만든 유료 분석 페이지입니다. 웜/쿨, 명도, 채도, 대비감을 기준으로 12톤 중 내 톤을 찾고, 가상 드레이핑과 실제 컬러칩 팔레트로 결과를 바로 확인할 수 있습니다.',
     start: '시작 방식', startValue: '사진 업로드 또는 카메라 촬영', result: '결과 구성', resultValue: '12톤 진단 · 가상 드레이핑 · 컬러칩', delivery: '결과 전달', deliveryValue: '결제 이메일 기준 결과 링크 재확인', step: '사진 준비', stepDesc: '모바일에서는 셀카를 바로 찍고, PC에서는 업로드로 바로 진행할 수 있습니다.', upload: '사진 업로드', camera: '카메라 시작', capture: '촬영', reset: '초기화', empty: '정면 얼굴 사진을 준비해 주세요', analyze: 'AI 퍼스널컬러 분석 시작', ready: '사진을 준비하면 결제 후 바로 분석을 이어서 진행합니다.'
   },
@@ -101,7 +101,6 @@ const promoSlides = await Promise.all(
     <section class="mt-6 rounded-3xl border border-slate-200 bg-white p-5">
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p class="text-xs font-bold tracking-[0.16em] text-rose-600">STEP 1</p>
           <h2 class="mt-1 text-xl font-black text-slate-900">{copy.step}</h2>
           <p class="mt-1 text-sm text-slate-600">{copy.stepDesc}</p>
         </div>
@@ -121,7 +120,7 @@ const promoSlides = await Promise.all(
           <div class="flex flex-wrap gap-2">
             <label class="inline-flex cursor-pointer items-center justify-center rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white">
               {copy.upload}
-              <input id="file-input" type="file" accept="image/*" class="hidden" />
+              <input id="file-input" type="file" data-upload accept="image/*" class="hidden" />
             </label>
             <button id="camera-start" class="inline-flex items-center justify-center rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50">
               {copy.camera}
@@ -135,9 +134,9 @@ const promoSlides = await Promise.all(
           </div>
 
           <div class="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-            <div class="rounded-2xl bg-emerald-50 p-3 text-emerald-800"><p class="text-lg">☀️</p><p class="mt-1 font-bold">{reportCopy.light}</p></div>
-            <div class="rounded-2xl bg-sky-50 p-3 text-sky-800"><p class="text-lg">🙂</p><p class="mt-1 font-bold">{reportCopy.face}</p></div>
-            <div class="rounded-2xl bg-rose-50 p-3 text-rose-800"><p class="text-lg">🚫</p><p class="mt-1 font-bold">{reportCopy.filter}</p></div>
+            <div class="border-b border-stone-200 p-2 text-stone-700"><p class="mt-1 font-bold">{reportCopy.light}</p></div>
+            <div class="border-b border-stone-200 p-2 text-stone-700"><p class="mt-1 font-bold">{reportCopy.face}</p></div>
+            <div class="border-b border-stone-200 p-2 text-stone-700"><p class="mt-1 font-bold">{reportCopy.filter}</p></div>
           </div>
           <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600">
             {reportCopy.tips.map((tip) => <li>{tip}</li>)}
@@ -145,17 +144,17 @@ const promoSlides = await Promise.all(
           <input id="notes-input" type="text" maxlength="120" placeholder={locale === 'ko' ? '메모 (선택) 예: 원래 흑발인데 지금은 밝은 갈색 염색' : 'Optional note about your natural hair color'} class="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none" />
 
           <button id="analyze-button" class="mt-auto w-full rounded-2xl bg-rose-600 px-4 py-4 text-sm font-bold text-white shadow-[0_18px_40px_rgba(225,29,72,0.24)] transition hover:-translate-y-0.5 hover:bg-rose-500 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none max-lg:mt-4" disabled>
-            {copy.analyze}
+            <span id="analysis-button-label">{copy.analyze}</span><span id="analysis-credit-price"></span>
           </button>
           <p class="mt-3 text-xs leading-5 text-slate-500">{locale === 'ko' ? '결제 1건당 퍼스널컬러 분석 리포트 1회를 제공하는 단건결제 상품입니다. 결제 확인 후 분석이 시작되며 자동갱신되지 않습니다.' : 'One payment provides one personal-color analysis report. Analysis starts after payment confirmation and does not auto-renew.'}</p>
           <p id="status" class="mt-3 text-sm text-slate-600">{copy.ready}</p>
           <div id="status-box" class="mt-3 hidden rounded-2xl border p-4 text-sm"></div>
+          <p id="analysis-photo-advice" class="mt-3 text-sm text-stone-700" role="status" hidden></p>
         </div>
       </div>
     </section>
 
     <section id="personal-color-report" class="mt-6 scroll-mt-20">
-      <p class="text-xs font-bold tracking-[0.16em] text-rose-600">STEP 2</p>
       <h2 class="mt-1 text-xl font-black text-slate-900">{reportCopy.report}</h2>
       <div class="mt-4">
         <PersonalColorResultPanel client:load locale={locale} />
@@ -199,6 +198,7 @@ const promoSlides = await Promise.all(
   <script is:inline define:vars={{ apiBase, locale }}>
     const API_BASE = apiBase;
     const STORAGE_IMAGE_KEY = 'manytool.aiPersonalColor.image';
+    const STORAGE_RESULT_PHOTO_KEY = 'manytool.aiPersonalColor.resultPhoto';
     const STORAGE_PENDING_KEY = 'manytool.aiPersonalColor.pendingCheckout';
     const CHECKOUT_AMOUNT = 490;
     const CHECKOUT_CURRENCY = 'USD';
@@ -211,6 +211,11 @@ const promoSlides = await Promise.all(
     const cameraCaptureBtn = document.getElementById('camera-capture');
     const resetBtn = document.getElementById('reset-all');
     const analyzeBtn = document.getElementById('analyze-button');
+    const creditPriceEl = document.getElementById('analysis-credit-price');
+    const analyzeLabelEl = document.getElementById('analysis-button-label');
+    const photoAdvice = document.getElementById('analysis-photo-advice');
+    const defaultAnalyzeLabel = analyzeLabelEl?.textContent?.trim() ?? '';
+    const selectPhotoLabel = locale === 'ko' ? '사진 선택하기' : locale === 'zh' ? '选择照片' : 'Choose a photo';
     const statusEl = document.getElementById('status');
     const statusBoxEl = document.getElementById('status-box');
     const notesInput = document.getElementById('notes-input');
@@ -220,15 +225,21 @@ const promoSlides = await Promise.all(
     let apiReady = false;
     let productReady = false;
     let checkingConnection = false;
+    let checkingOut = false;
     let stream = null;
     let analyzing = false;
+    let showingResult = false;
 
     const query = new URLSearchParams(window.location.search);
     const returnedOrderId = query.get('orderId');
     const requestedJobId = query.get('jobId');
 
-    const pushResult = (analysis) => {
-      window.dispatchEvent(new CustomEvent('manytool:ai-personal-color-result', { detail: analysis ?? null }));
+    const pushResult = (analysis, photoUrl = '') => {
+      showingResult = Boolean(analysis);
+      setAnalyzeEnabled();
+      const detail = { analysis: analysis ?? null, photoUrl };
+      window.manytoolPersonalColorResult = detail;
+      window.dispatchEvent(new CustomEvent('manytool:ai-personal-color-result', { detail }));
     };
 
     const setStatus = (message, tone = 'neutral') => {
@@ -252,11 +263,13 @@ const promoSlides = await Promise.all(
       statusBoxEl.textContent = message;
     };
 
-    const analyzeLabel = analyzeBtn?.textContent?.trim() || '분석 시작';
     const setAnalyzeEnabled = () => {
       if (!(analyzeBtn instanceof HTMLButtonElement)) return;
-      analyzeBtn.disabled = analyzing || Boolean(imageDataUrl && checkingConnection);
-      if (!analyzing) analyzeBtn.textContent = imageDataUrl ? analyzeLabel : '사진 선택하기';
+      analyzeBtn.disabled = (Boolean(imageDataUrl) && checkingConnection) || checkingOut || analyzing;
+      if (analyzeLabelEl) analyzeLabelEl.textContent = showingResult
+        ? (locale === 'ko' ? '새로운 분석' : locale === 'zh' ? '重新分析' : 'New analysis')
+        : imageDataUrl ? defaultAnalyzeLabel : selectPhotoLabel;
+      if (creditPriceEl) creditPriceEl.hidden = showingResult || !imageDataUrl;
     };
 
     const stopCamera = () => {
@@ -276,6 +289,33 @@ const promoSlides = await Promise.all(
 
     const showPreview = (dataUrl) => {
       imageDataUrl = dataUrl || '';
+      if (photoAdvice) {
+        photoAdvice.hidden = true;
+        photoAdvice.textContent = '';
+        if (imageDataUrl) {
+          const photo = new Image();
+          photo.onload = () => {
+            if (imageDataUrl !== dataUrl) return;
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 20;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            ctx.drawImage(photo, 0, 0, 20, 20);
+            const pixels = ctx.getImageData(0, 0, 20, 20).data;
+            let light = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              light += 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+            }
+            const average = light / (pixels.length / 4);
+            if (average >= 45 && average <= 225 && Math.min(photo.naturalWidth, photo.naturalHeight) >= 300) return;
+            photoAdvice.textContent = locale === 'ko'
+              ? '사진이 작거나 조명이 고르지 않아 색 판단이 어려울 수 있어요. 결제 전에 자연광에서 찍은 선명한 정면 사진으로 바꿔 보세요.'
+              : 'This photo is small or has difficult lighting. Try a clear, front-facing photo in daylight before paying.';
+            photoAdvice.hidden = false;
+          };
+          photo.src = imageDataUrl;
+        }
+      }
       if (previewEl instanceof HTMLImageElement && imageDataUrl) {
         previewEl.src = imageDataUrl;
         previewEl.classList.remove('hidden');
@@ -329,6 +369,24 @@ const promoSlides = await Promise.all(
         const payload = await response.json();
         apiReady = Boolean(payload?.readiness?.aiPersonalColorReady);
         productReady = payload?.paymentMode === 'mock' || Boolean(payload?.paymentProducts?.ai_personal_color || payload?.creditProducts?.ai_personal_color);
+        if (creditPriceEl) {
+          creditPriceEl.textContent = '';
+          if (payload?.creditProducts?.ai_personal_color) {
+            const quoteResponse = await fetch(`${API_BASE}/credits/quote`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ productType: 'ai_personal_color' }),
+              signal: controller.signal
+            });
+            if (quoteResponse.ok) {
+              const { credits } = await quoteResponse.json();
+              if (Number.isSafeInteger(credits) && credits > 0) {
+                creditPriceEl.textContent = locale === 'ko' ? ` · ${credits}크레딧` : locale === 'zh' ? ` · ${credits} 积分` : ` · ${credits} credits`;
+              }
+            }
+          }
+        }
       } catch {
         apiReady = false;
         productReady = false;
@@ -375,10 +433,13 @@ const promoSlides = await Promise.all(
       analyzing = true;
       analyzeBtn?.setAttribute('data-ai-generation-active', '');
       setAnalyzeEnabled();
-      setStatus('AI가 12톤 기준으로 분석 중입니다. 보통 30초~1분 정도 걸려요.');
+      setStatus(locale === 'ko' ? '잠시만 기다려 주세요. 결과를 만들고 있습니다.' : locale === 'zh' ? 'AI 正在分析个人色彩。' : 'AI is analyzing your personal colors.');
+      statusEl?.setAttribute('role', 'status');
+      statusEl?.setAttribute('data-ai-pending', '');
 
       try {
-        const file = await dataUrlToFile(imageDataUrl);
+        const analyzedPhoto = imageDataUrl;
+        const file = await dataUrlToFile(analyzedPhoto);
         const formData = new FormData();
         formData.append('image', file);
         formData.append('orderId', currentOrderId);
@@ -392,10 +453,29 @@ const promoSlides = await Promise.all(
         });
         const payload = await response.json();
         if (!response.ok) {
+          const orderUsed = response.status === 409 && payload?.error === 'this order has already been used';
+          if (orderUsed || response.status === 402 || response.status === 404) {
+            currentOrderId = null;
+            window.sessionStorage.removeItem(STORAGE_PENDING_KEY);
+            const nextUrl = new URL(window.location.href);
+            nextUrl.searchParams.delete('orderId');
+            window.history.replaceState({}, '', nextUrl.toString());
+            throw new Error(locale === 'ko' ? '이전 결제를 사용할 수 없어요. 분석 시작을 다시 누르면 새 결제를 확인할 수 있어요.' : 'This payment cannot be reused. Select Analyze again to start a new checkout.');
+          }
           throw new Error(payload?.error || `analysis failed: ${response.status}`);
         }
 
-        pushResult(payload.job.analysis);
+        currentOrderId = null;
+        try {
+          // The draft is shared by uploads, so associate it with this result only
+          // while it still holds the exact image submitted for analysis.
+          if (window.sessionStorage.getItem(STORAGE_IMAGE_KEY) === analyzedPhoto) {
+            window.sessionStorage.setItem(STORAGE_RESULT_PHOTO_KEY, payload.job.id);
+          }
+        } catch {
+          // The current report can still show the in-memory photo.
+        }
+        pushResult(payload.job.analysis, analyzedPhoto);
         setStatus('분석이 완료되었습니다. 결제 이메일로도 결과 링크가 발송됩니다.', 'success');
         window.sessionStorage.removeItem(STORAGE_PENDING_KEY);
         const nextUrl = new URL(window.location.href);
@@ -407,6 +487,7 @@ const promoSlides = await Promise.all(
       } finally {
         analyzing = false;
         analyzeBtn?.removeAttribute('data-ai-generation-active');
+        statusEl?.removeAttribute('data-ai-pending');
         setAnalyzeEnabled();
       }
     };
@@ -422,6 +503,7 @@ const promoSlides = await Promise.all(
       const reader = new FileReader();
       reader.onload = async () => {
         stopCamera();
+        window.sessionStorage.removeItem(STORAGE_RESULT_PHOTO_KEY);
         showPreview(await downscale(typeof reader.result === 'string' ? reader.result : ''));
         setStatus('사진이 준비되었습니다. 분석 시작을 누르면 결제 후 바로 분석을 이어갑니다.');
       };
@@ -462,6 +544,7 @@ const promoSlides = await Promise.all(
       ctx.drawImage(cameraEl, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
       stopCamera();
+      window.sessionStorage.removeItem(STORAGE_RESULT_PHOTO_KEY);
       showPreview(dataUrl);
       setStatus('촬영이 완료되었습니다. 분석 시작을 누르면 결제 후 자동으로 분석을 이어갑니다.');
     });
@@ -471,7 +554,12 @@ const promoSlides = await Promise.all(
       imageDataUrl = '';
       currentOrderId = null;
       window.sessionStorage.removeItem(STORAGE_IMAGE_KEY);
+      window.sessionStorage.removeItem(STORAGE_RESULT_PHOTO_KEY);
       window.sessionStorage.removeItem(STORAGE_PENDING_KEY);
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete('jobId');
+      nextUrl.searchParams.delete('orderId');
+      window.history.replaceState({}, '', nextUrl.toString());
       if (fileInput instanceof HTMLInputElement) fileInput.value = '';
       pushResult(null);
       showPreview('');
@@ -479,12 +567,16 @@ const promoSlides = await Promise.all(
     });
 
     analyzeBtn?.addEventListener('click', async () => {
-      if (analyzing) return;
+      if (checkingConnection || checkingOut || analyzing) return;
+      if (showingResult) {
+        resetBtn?.click();
+        resetBtn?.scrollIntoView({ block: 'center' });
+        return;
+      }
       if (!imageDataUrl) {
         fileInput?.click();
         return;
       }
-      if (checkingConnection) return;
       if (!apiReady || !productReady) {
         setStatus('분석 서비스 연결을 확인하고 있어요.');
         if (!(await fetchConfig())) {
@@ -494,12 +586,14 @@ const promoSlides = await Promise.all(
       }
 
       if (!currentOrderId) {
+        checkingOut = true;
+        setAnalyzeEnabled();
         try {
           setStatus('결제 페이지로 이동합니다.');
           window.sessionStorage.setItem(STORAGE_PENDING_KEY, '1');
           const checkout = await requestCheckout();
-          if(checkout?.paid && checkout?.orderId){
-            currentOrderId=checkout.orderId;
+          if (checkout?.paid && checkout?.orderId) {
+            currentOrderId = checkout.orderId;
             await runAnalysis();
             return;
           }
@@ -511,6 +605,9 @@ const promoSlides = await Promise.all(
         } catch (error) {
           setStatus(error instanceof Error ? error.message : '결제 요청에 실패했습니다.', 'error');
           return;
+        } finally {
+          checkingOut = false;
+          setAnalyzeEnabled();
         }
       }
 
@@ -526,8 +623,8 @@ const promoSlides = await Promise.all(
         try {
           const payload = await fetchJob(requestedJobId);
           if (payload?.job?.analysis) {
-            currentOrderId = payload.job.orderId ?? null;
-            pushResult(payload.job.analysis);
+            const savedPhoto = window.sessionStorage.getItem(STORAGE_RESULT_PHOTO_KEY) === requestedJobId ? imageDataUrl : '';
+            pushResult(payload.job.analysis, savedPhoto);
             setStatus('저장된 분석 결과를 불러왔습니다.', 'success');
           }
         } catch (error) {

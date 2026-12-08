@@ -29,7 +29,7 @@ export function PersonalColorShareCard({ report, photoUrl, onClose }: Props) {
   };
 
   return (
-    <section className="rounded-[24px] border border-slate-200 bg-slate-50 p-5">
+    <section className="border-t border-stone-200 py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h4 className="text-lg font-black text-slate-900">결과 카드 저장</h4>
@@ -41,11 +41,11 @@ export function PersonalColorShareCard({ report, photoUrl, onClose }: Props) {
       </div>
 
       <div className="mt-4 flex flex-col items-center gap-4 md:flex-row md:items-start">
-        <div className="max-w-full overflow-auto rounded-[20px] shadow-xl max-[419px]:[zoom:0.8]">
+        <div className="max-w-full overflow-auto rounded-lg border border-stone-200 max-[419px]:[zoom:0.8]">
           <div ref={cardRef} className="relative flex h-[640px] w-[360px] flex-col overflow-hidden bg-white p-6" style={{ fontFamily: 'inherit' }}>
             <div className="absolute inset-x-0 top-0 h-[260px]" style={{ background: `linear-gradient(160deg, ${report.best[0].hex}, ${report.best[2]?.hex ?? report.best[1].hex})`, opacity: 0.35 }} />
             <div className="relative flex items-center justify-between">
-              <span className="text-[11px] font-black tracking-[0.25em] text-slate-700">MY PERSONAL COLOR</span>
+              <span className="text-[11px] font-black tracking-[0.25em] text-slate-700">나의 퍼스널컬러</span>
               <span className="text-[11px] font-bold text-slate-500">ManyTool</span>
             </div>
 
@@ -58,12 +58,11 @@ export function PersonalColorShareCard({ report, photoUrl, onClose }: Props) {
               <div className="min-w-0">
                 <p className="text-[11px] font-bold tracking-[0.2em] text-slate-600">{tone.english.toUpperCase()}</p>
                 <p className="mt-1 text-[34px] font-black leading-[1.05] text-slate-900">{tone.label}</p>
-                {report.matchPercent ? <p className="mt-1 text-xs font-bold text-slate-600">일치도 {Math.round(report.matchPercent)}%{report.runnerUp ? ` · 2순위 ${report.runnerUp.label}` : ''}</p> : null}
               </div>
             </div>
             <p className="relative mt-3 text-[12px] leading-5 text-slate-700">{tone.tagline}</p>
 
-            <p className="relative mt-5 text-[10px] font-black tracking-[0.2em] text-emerald-700">BEST COLORS</p>
+            <p className="relative mt-5 text-[10px] font-black tracking-[0.2em] text-emerald-700">추천 컬러</p>
             <div className="relative mt-2 grid grid-cols-4 gap-2">
               {report.best.slice(0, 8).map((item) => (
                 <div key={item.hex + item.name}>
@@ -73,7 +72,7 @@ export function PersonalColorShareCard({ report, photoUrl, onClose }: Props) {
               ))}
             </div>
 
-            <p className="relative mt-4 text-[10px] font-black tracking-[0.2em] text-rose-700">AVOID</p>
+            <p className="relative mt-4 text-[10px] font-black tracking-[0.2em] text-rose-700">주의할 컬러</p>
             <div className="relative mt-2 flex gap-2">
               {report.avoid.slice(0, 4).map((item) => (
                 <div key={item.hex + item.name} className="flex-1">

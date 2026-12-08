@@ -39,24 +39,19 @@ type StageProps = {
   tone?: 'best' | 'avoid';
 };
 
-export function DrapeStage({ drape, features, photoUrl, lipHex, blushHex, caption, tone }: StageProps) {
+export function DrapeStage({ drape, features, photoUrl, lipHex, blushHex, caption }: StageProps) {
   return (
-    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[22px] bg-[#E9E6E1] shadow-inner">
+    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-md bg-stone-100">
       {photoUrl ? (
         <img src={photoUrl} alt="드레이핑 미리보기" className="absolute inset-0 h-full w-full object-cover" />
       ) : (
         <DrapeAvatar features={features} lipHex={lipHex} blushHex={blushHex} />
       )}
-      {/* Light bounced from the drape onto the face is what makes a drape test readable. */}
-      <div
-        className="pointer-events-none absolute inset-0 mix-blend-soft-light transition-colors duration-500"
-        style={{ background: `radial-gradient(ellipse 55% 45% at 50% 45%, ${drape.hex}66 0%, transparent 70%)` }}
-      />
-      <div className="absolute inset-x-0 bottom-0 h-2.5 transition-colors duration-500" style={{ background: drape.hex }} aria-hidden="true" />
+      <div className="absolute inset-x-0 bottom-0 h-5 transition-colors duration-500" style={{ background: drape.hex }} aria-hidden="true" />
       {caption ? (
         <span
-          className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold shadow"
-          style={{ background: 'rgba(255,255,255,0.92)', color: tone === 'avoid' ? '#be123c' : '#047857' }}
+          className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap max-w-[95%] truncate rounded px-2 py-1 text-xs font-medium"
+          style={{ background: 'rgba(255,255,255,0.92)', color: '#292524' }}
         >
           {caption}
         </span>
@@ -80,12 +75,11 @@ export function DrapeStudio({ report, photoUrl, comparePhotoUrl, locale = 'en' }
   const swatches = mode === 'compare' ? report.best.slice(0, report.avoid.length) : list;
 
   return (
-    <section className="rounded-[24px] border border-slate-200 bg-white p-5">
+    <section className="py-7">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-bold tracking-[0.16em] text-sky-600">VIRTUAL DRAPING</p>
           <h4 className="mt-1 text-lg font-black text-slate-900">{t.drapeTitle}</h4>
-          <p className="mt-1 text-xs text-slate-500">{t.drapeDesc}</p>
+          <p className="mt-1 text-xs text-slate-500">{locale === 'ko' ? '같은 사진에 색을 나란히 놓고 보는 가상 비교입니다. 실제 진단은 자연광에서 확인해 주세요.' : 'Compare colors next to the same photo. This is a virtual preview.'}</p>
         </div>
         <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
           {([['compare', t.compare], ['best', t.best], ['avoid', t.worst]] as const).map(([value, label]) => (
@@ -104,12 +98,12 @@ export function DrapeStudio({ report, photoUrl, comparePhotoUrl, locale = 'en' }
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-start">
         {mode === 'compare' ? (
           <div className="grid grid-cols-2 gap-3">
-            <DrapeStage {...stageBase} drape={report.best[pairIndex]} caption={`${t.best.toUpperCase()} · ${report.best[pairIndex].name}`} tone="best" />
-            <DrapeStage {...stageBase} photoUrl={comparePhotoUrl ?? photoUrl} drape={report.avoid[pairIndex]} caption={`${t.worst.toUpperCase()} · ${report.avoid[pairIndex].name}`} tone="avoid" />
+            <DrapeStage {...stageBase} drape={report.best[pairIndex]} caption={`${t.best} · ${report.best[pairIndex].name}`} tone="best" />
+            <DrapeStage {...stageBase} photoUrl={comparePhotoUrl ?? photoUrl} drape={report.avoid[pairIndex]} caption={`${t.worst} · ${report.avoid[pairIndex].name}`} tone="avoid" />
           </div>
         ) : (
           <div className="mx-auto w-full max-w-[320px]">
-            <DrapeStage {...stageBase} drape={list[safeIndex]} caption={`${mode === 'best' ? t.best.toUpperCase() : t.worst.toUpperCase()} · ${list[safeIndex].name}`} tone={mode} />
+            <DrapeStage {...stageBase} drape={list[safeIndex]} caption={`${mode === 'best' ? t.best : t.worst} · ${list[safeIndex].name}`} tone={mode} />
           </div>
         )}
 
@@ -138,16 +132,6 @@ export function DrapeStudio({ report, photoUrl, comparePhotoUrl, locale = 'en' }
             })}
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-2 text-xs leading-5">
-            <div className="rounded-2xl bg-emerald-50 p-3 text-emerald-900">
-              <p className="font-black">{t.bestEffect}</p>
-              <p className="mt-1">{t.bestEffectDesc}</p>
-            </div>
-            <div className="rounded-2xl bg-rose-50 p-3 text-rose-900">
-              <p className="font-black">{t.worstEffect}</p>
-              <p className="mt-1">{t.worstEffectDesc}</p>
-            </div>
-          </div>
           {mode !== 'compare' ? (
             <p className="mt-3 text-[11px] text-slate-400">
               현재 컬러 <span className="rounded px-1.5 py-0.5 font-mono" style={{ background: list[safeIndex].hex, color: readableText(list[safeIndex].hex) }}>{list[safeIndex].hex}</span>

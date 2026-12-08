@@ -4,36 +4,32 @@ import { Palette } from 'lucide-react';
 import { PersonalColorReport, type PersonalColorAnalysis } from './PersonalColorReport';
 import { personalColorText, type PersonalColorLocale } from '@/lib/personal-color-i18n';
 
+type ResultView = { analysis: PersonalColorAnalysis | null; photoUrl: string };
+
 declare global {
+  interface Window {
+    manytoolPersonalColorResult?: ResultView;
+  }
   interface WindowEventMap {
-    'manytool:ai-personal-color-result': CustomEvent<PersonalColorAnalysis | null>;
+    'manytool:ai-personal-color-result': CustomEvent<ResultView>;
   }
 }
-
-// Written by the page script in ai-personal-color.astro.
-const STORAGE_IMAGE_KEY = 'manytool.aiPersonalColor.image';
-
-const readStoredPhoto = () => {
-  try {
-    return window.sessionStorage.getItem(STORAGE_IMAGE_KEY) || '';
-  } catch {
-    return '';
-  }
-};
 
 export function PersonalColorResultPanel({ locale = 'en' }: { locale?: PersonalColorLocale }) {
   const [analysis, setAnalysis] = useState<PersonalColorAnalysis | null>(null);
   const [photoUrl, setPhotoUrl] = useState('');
 
   useEffect(() => {
-    const handleResult = (event: WindowEventMap['manytool:ai-personal-color-result']) => {
-      setAnalysis(event.detail ?? null);
-      setPhotoUrl(event.detail ? readStoredPhoto() : '');
-      if (event.detail) {
+    const applyResult = ({ analysis, photoUrl }: ResultView) => {
+      setAnalysis(analysis);
+      setPhotoUrl(photoUrl);
+      if (analysis) {
         window.requestAnimationFrame(() => document.getElementById('personal-color-report')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       }
     };
+    const handleResult = (event: WindowEventMap['manytool:ai-personal-color-result']) => applyResult(event.detail);
     window.addEventListener('manytool:ai-personal-color-result', handleResult);
+    if (window.manytoolPersonalColorResult) applyResult(window.manytoolPersonalColorResult);
     return () => window.removeEventListener('manytool:ai-personal-color-result', handleResult);
   }, []);
 
