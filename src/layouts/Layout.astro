@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import AiGenerationProgress from '../components/AiGenerationProgress.astro';
 import AdSense from '../components/AdSense.astro';
 import EzoicPlacements from '../components/ads/EzoicPlacements.astro';
 import SiteProviders from '../components/providers/SiteProviders';
@@ -595,5 +596,6 @@ const isDisabledSidebarLink = (href: string) => disabledSidebarPaths.has((href.r
       import '../scripts/file-input-enhancer';
     </script>
     <script is:inline define:vars={{localAiTesting:import.meta.env.DEV && import.meta.env.PUBLIC_LOCAL_AI_TESTING === 'true'}}>window.manytoolLocalAiTesting=localAiTesting;</script>
+    {/(?:^|\/)(?:ai-[^/]+|name-premium|product-detail-studio)(?:\/|$)/.test(Astro.url.pathname) && <AiGenerationProgress lang={locale} />}
   </body>
 </html>

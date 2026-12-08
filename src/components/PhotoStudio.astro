@@ -901,6 +901,7 @@ const sizePresets = [
 
     const setBusy = (busy) => {
       isGenerating = busy;
+      generateBtn?.toggleAttribute('data-ai-generation-active', busy);
       updateGenerateAvailability();
       addButtons.forEach((buttonEl) => {
         buttonEl.disabled = busy;

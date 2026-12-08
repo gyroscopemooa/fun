@@ -12,6 +12,7 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
   const [candidates,setCandidates]=useState<Candidate[]>([]),[selected,setSelected]=useState(''),[generatedOptions,setGeneratedOptions]=useState<Options|null>(null),[downloaded,setDownloaded]=useState('');
   const [photoId,setPhotoId]=useState(''),[orderId,setOrderId]=useState(''),[jobId,setJobId]=useState('');
   const [hydrated,setHydrated]=useState(false);
+  const [generating,setGenerating]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null);
   const alive=useRef(true),objectUrl=useRef(''),activeController=useRef<AbortController|null>(null),running=useRef(false);
   const ready=Boolean(config?.readiness?.headshotReady&&config?.headshotOptionsVersion==='2026-11-15-v1');
@@ -20,6 +21,7 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
   const absolute=(path:string)=>new URL(path,apiBase).href;
   const read=async(response:Response)=>{const data=await response.json();if(!response.ok)throw Error(data.error||'요청에 실패했습니다. 잠시 후 다시 시도해주세요.');return data;};
   const poll=async(id:string,signal?:AbortSignal)=>{
+    setGenerating(true);
     const deadline=Date.now()+6*60*1000;
     while(alive.current&&Date.now()<deadline){
       const data=await read(await fetch(`${apiBase}/job/${encodeURIComponent(id)}`,{signal}));
@@ -58,7 +60,7 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
     try{
       const saved=JSON.parse(sessionStorage.getItem(STORAGE)||'null');
       if(saved){setOptions({...defaults,...saved.options});setOutfit(saved.outfit||'current');setPhotoId(saved.photoId||'');setOrderId(saved.orderId||'');setJobId(saved.jobId||'');setGeneratedOptions(saved.generatedOptions||null);setDownloaded(saved.downloaded||'');
-        if(saved.jobId){running.current=true;setBusy(true);activeController.current=controller;void poll(saved.jobId,controller.signal).catch(e=>{if(e.name!=='AbortError'&&alive.current)setError(e.message);}).finally(()=>{running.current=false;if(alive.current)setBusy(false);});}
+        if(saved.jobId){running.current=true;setBusy(true);activeController.current=controller;void poll(saved.jobId,controller.signal).catch(e=>{if(e.name!=='AbortError'&&alive.current)setError(e.message);}).finally(()=>{running.current=false;if(alive.current){setBusy(false);setGenerating(false);}});}
       }
     }catch{sessionStorage.removeItem(STORAGE);}
     return()=>{alive.current=false;controller.abort();activeController.current?.abort();URL.revokeObjectURL(objectUrl.current);};
@@ -96,11 +98,12 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
       setStatus('선택한 스타일로 프로필 후보 3장을 만드는 중입니다. 최대 몇 분 걸릴 수 있습니다.');
       setGeneratedOptions({...options});save({photoId:id,orderId:order,generatedOptions:{...options}});
       executionStarted=true;
+      setGenerating(true);
       const result=await read(await fetch(`${apiBase}/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({photoId:id,orderId:order,toolType:'headshot',outfitType:outfit,profileOptions:options}),signal:controller.signal}));
       setJobId(result.jobId);save({photoId:id,orderId:order,jobId:result.jobId,generatedOptions:{...options}});
       await poll(result.jobId,controller.signal);
     }catch(e){if(e instanceof Error&&e.name!=='AbortError'){setError(e.message);setStatus(executionStarted?'다시 시도하기 전에 주문·작업 상태를 확인합니다.':'사진과 결제 상태를 확인해주세요.');}}
-    finally{running.current=false;if(alive.current)setBusy(false);}
+    finally{running.current=false;if(alive.current){setBusy(false);setGenerating(false);}}
   };
   const download=async()=>{
     if(!selected||busy||(downloaded&&downloaded!==selected))return;setBusy(true);setError('');
@@ -121,7 +124,7 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
     : orderId?'결제 확인하고 이어서 생성':'결제하고 프로필 3장 생성';
   const label=(items:{id:string;label:string}[],id:string)=>items.find(v=>v.id===id)?.label||id;
   const select=(key:keyof Options,title:string,items:[string,string][])=> <fieldset disabled={Boolean(locked)} className="profile-option"><legend>{title}</legend><div className="profile-pill-options">{items.map(([value,text])=><button type="button" key={value} aria-pressed={options[key]===value} onClick={()=>choose(key,value)}>{text}</button>)}</div></fieldset>;
-  return <div className="profile-workbench" data-profile-studio>
+  return <div className="profile-workbench" data-profile-studio data-ai-generation-active={generating ? '' : undefined}>
     <section className="profile-controls" aria-labelledby="profile-style-title">
       <div className="purpose-section-title"><span>01</span><div><h2 id="profile-style-title">어디에서 쓰실 사진인가요?</h2><p>같은 얼굴, 용도에 맞는 분위기.</p></div></div>
       <fieldset disabled={Boolean(locked)} className="profile-purpose-options"><legend className="sr-only">사용 목적</legend>{purposes.map(p=><button key={p.id} type="button" aria-pressed={options.purpose===p.id} onClick={()=>choose('purpose',p.id)}><small>{p.mark}</small><strong>{p.label}</strong><span>{p.detail}</span></button>)}</fieldset>

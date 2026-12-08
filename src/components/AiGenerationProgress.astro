@@ -1,0 +1,30 @@
+---
+const { lang = 'ko' } = Astro.props;
+const copy = lang === 'ko' ? ['AI가 결과를 만들고 있어요', '결과가 준비되면 이 화면이 자동으로 닫힙니다.']
+  : lang === 'ja' ? ['AIが結果を作成しています', '結果ができると、この画面は自動で閉じます。']
+  : lang === 'zh' ? ['AI 正在生成结果', '生成完成后，此窗口会自动关闭。']
+  : ['AI is preparing your result', 'This window will close when your result is ready.'];
+---
+<dialog id="ai-generation-progress-dialog" aria-labelledby="ai-generation-progress-title" class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-7 text-center text-slate-900 shadow-xl backdrop:bg-slate-950/60">
+  <div aria-hidden="true" class="mx-auto mb-4 h-9 w-9 rounded-full border-4 border-sky-100 border-t-sky-600 motion-safe:animate-spin"></div>
+  <h2 id="ai-generation-progress-title" role="status" class="text-lg font-bold">{copy[0]}</h2>
+  <p class="mt-2 text-sm text-slate-600">{copy[1]}</p>
+</dialog>
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('#ai-generation-progress-dialog');
+  if (dialog) {
+    const sync = () => {
+      const active = document.querySelector('[data-ai-generation-active]');
+      if (!active && dialog.open) dialog.close();
+      if (active && !dialog.open && !document.querySelector('dialog[open]')) dialog.showModal();
+    };
+    dialog.addEventListener('cancel', event => event.preventDefault());
+    new MutationObserver(sync).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-ai-generation-active', 'open']
+    });
+    sync();
+  }
+</script>

@@ -373,6 +373,7 @@ const promoSlides = await Promise.all(
     const runAnalysis = async () => {
       if (!imageDataUrl || !currentOrderId || analyzing) return;
       analyzing = true;
+      analyzeBtn?.setAttribute('data-ai-generation-active', '');
       setAnalyzeEnabled();
       setStatus('AI가 12톤 기준으로 분석 중입니다. 보통 30초~1분 정도 걸려요.');
 
@@ -405,6 +406,7 @@ const promoSlides = await Promise.all(
         setStatus(error instanceof Error ? error.message : '분석에 실패했습니다.', 'error');
       } finally {
         analyzing = false;
+        analyzeBtn?.removeAttribute('data-ai-generation-active');
         setAnalyzeEnabled();
       }
     };

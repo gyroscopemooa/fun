@@ -1193,6 +1193,7 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
             <Button type={images.length ? 'submit' : 'button'} disabled={!isHydrated || isPreparingImages || isStartingCheckout}
               onClick={images.length ? undefined : () => fileInputRef.current?.click()}
               className="mt-5 h-12 w-full rounded-2xl text-base font-bold">
+              <span hidden data-ai-generation-active={isGenerating ? "" : undefined} />
               {isStartingCheckout ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Store className="h-4 w-4" />}
               {images.length ? ui.payAndGenerate : locale === 'ko' ? '상품 사진 선택하기' : 'Choose product photos'}
             </Button>

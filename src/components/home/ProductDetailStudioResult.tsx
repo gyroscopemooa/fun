@@ -354,7 +354,7 @@ export default function ProductDetailStudioResult({ locale = 'ko' }: ProductDeta
       <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
         <p className="text-xs uppercase tracking-[0.22em] text-slate-400">{ui.paidResult}</p>
         <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950">{ui.resultTitle}</h1>
-        <p className="mt-3 text-sm leading-6 text-slate-600">{statusMessage}</p>
+        <p className="mt-3 text-sm leading-6 text-slate-600"><span data-ai-generation-active={isLoading ? "" : undefined}>{statusMessage}</span></p>
         <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-600">
           <span className="rounded-full bg-slate-100 px-3 py-1">{ui.status}: {order?.status ?? 'loading'}</span>
           {order?.detailPageRequest?.pricing?.total_price ? (

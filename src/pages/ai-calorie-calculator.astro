@@ -281,6 +281,7 @@ const c = locale === 'ko' ? { title:'AI 칼로리 계산기', desc:'음식 사�
         formData.append('goal', selectedGoal);
         formData.append('orderId', currentOrderId || '');
 
+        analyzeButton?.setAttribute('data-ai-generation-active', '');
         setButtonState(tr('분석 중...','分析中…','Analyzing…'), true);
         setStatus(tr('AI가 음식과 영양 성분을 분석하고 있어요. 보통 30초~1분 정도 걸려요.','AI 正在分析食物和营养成分，通常需要30至60秒。','AI is analyzing the food and nutrients. This usually takes 30–60 seconds.'));
         pushResult(null);
@@ -315,6 +316,7 @@ const c = locale === 'ko' ? { title:'AI 칼로리 계산기', desc:'음식 사�
         } catch (error) {
           setStatus(error instanceof Error ? error.message : '분석에 실패했습니다.');
         } finally {
+          analyzeButton?.removeAttribute('data-ai-generation-active');
           setButtonState(tr('칼로리 분석하기','分析热量','Analyze calories'), false);
         }
       };
