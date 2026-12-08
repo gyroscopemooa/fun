@@ -836,6 +836,8 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
     openai: true,
     xai: true
   });
+  const [isHydrated, setIsHydrated] = useState(false);
+  useEffect(() => setIsHydrated(true), []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const promptInputRef = useRef<HTMLInputElement | null>(null);
   const generationInFlight = useRef(false);
@@ -1495,6 +1497,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
           <button
             type="button"
             data-manytool-image-generate
+            disabled={!isHydrated}
             onClick={() => {
               void handleGenerate(DEFAULT_PROVIDER);
             }}

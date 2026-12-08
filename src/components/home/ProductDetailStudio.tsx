@@ -58,14 +58,6 @@ type StudioState = {
   setIsGenerating: (value: boolean) => void;
 };
 
-type PaymentMode = 'mock' | 'polar';
-const CREDIT_PAGE_COUNTS = [5, 7, 10, 15, 20];
-
-type PaymentProducts = {
-  detail_page: boolean;
-  detail_page_tiers?: Partial<Record<number, boolean>>;
-};
-
 const useStudioStore = create<StudioState>((set) => ({
   theme: 'premium',
   result: null,
@@ -437,8 +429,9 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
   const [isExportingFile, setIsExportingFile] = useState<'png' | 'jpg' | 'pdf' | null>(null);
   const [isStartingCheckout, setIsStartingCheckout] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('mock');
-  const [paymentProducts, setPaymentProducts] = useState<PaymentProducts>({ detail_page: false });
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [isPreparingImages, setIsPreparingImages] = useState(false);
+  useEffect(() => setIsHydrated(true), []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const zoomRootRef = useRef<HTMLDivElement | null>(null);
   const exportRef = useRef<HTMLDivElement | null>(null);
@@ -519,38 +512,12 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
     }
   }, [setTheme, setValue]);
 
-  useEffect(() => {
-    if (!API_BASE || hasInvalidProductionApiBase) return;
-    let cancelled = false;
-
-    void (async () => {
-      try {
-        const response = await fetch(`${API_BASE}/config`);
-        if (!response.ok) return;
-        const payload = await response.json();
-        if (cancelled) return;
-        setPaymentMode(payload?.paymentMode === 'polar' ? 'polar' : 'mock');
-        setPaymentProducts({
-          detail_page: Boolean(payload?.paymentProducts?.detail_page || CREDIT_PAGE_COUNTS.some(count => payload?.creditProducts?.["detail_page_" + count])),
-          detail_page_tiers: Object.fromEntries(CREDIT_PAGE_COUNTS.map(count => [count, Boolean(payload?.paymentProducts?.detail_page_tiers?.[count] || payload?.creditProducts?.["detail_page_" + count])]))
-        });
-      } catch {
-        if (cancelled) return;
-        setPaymentMode('mock');
-        setPaymentProducts({ detail_page: false });
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hasInvalidProductionApiBase]);
-
   const applyImageFiles = async (files: File[]) => {
     const nextFiles = files.filter((file) => file.type.startsWith('image/')).slice(0, MAX_IMAGES);
     if (!nextFiles.length) return;
 
     const previous = images;
+    setIsPreparingImages(true);
     try {
       const loadedImages = await loadImages(nextFiles);
       setImages(loadedImages);
@@ -563,6 +530,8 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
       previous.forEach((image) => URL.revokeObjectURL(image.url));
       setImages([]);
       toast.error(error instanceof Error ? error.message : ui.uploadFail);
+    } finally {
+      setIsPreparingImages(false);
     }
   };
 
@@ -763,22 +732,19 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
       return;
     }
 
-    if (paymentMode !== 'polar' && !window.manytoolLocalAiTesting) {
-      toast.message('Payment mode is currently mock.');
-      return;
-    }
-
-    if (paymentMode === 'polar' && !paymentProducts.detail_page) {
-      toast.error(ui.paymentProductMissing);
-      return;
-    }
-
     setIsStartingCheckout(true);
     try {
       const pageCount = normalizeDetailPageCount(formValues.pageCount);
-      const tierEnabled = paymentProducts.detail_page_tiers?.[pageCount];
-      if (paymentMode === 'polar' && paymentProducts.detail_page_tiers && tierEnabled === false) {
+      const configResponse = await fetch(`${API_BASE}/config`, { signal: AbortSignal.timeout(15000) });
+      if (!configResponse.ok) throw new Error(ui.paymentProductMissing);
+      const config = await configResponse.json();
+      const creditReady = Boolean(config.creditProducts?.[`detail_page_${pageCount}`]);
+      if (config.paymentMode === 'polar' &&
+          !config.paymentProducts?.detail_page_tiers?.[pageCount] && !creditReady) {
         throw new Error(ui.tierNotReady(pageCount));
+      }
+      if (config.paymentMode !== 'polar' && !creditReady && !window.manytoolLocalAiTesting) {
+        throw new Error(ui.paymentProductMissing);
       }
       const pricing = buildDetailPagePricing(pageCount);
       saveDetailPageDraft({
@@ -1224,9 +1190,11 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
               </div>
             </div>
 
-            <Button type="submit" disabled={isStartingCheckout} className="mt-5 h-12 w-full rounded-2xl text-base font-bold">
+            <Button type={images.length ? 'submit' : 'button'} disabled={!isHydrated || isPreparingImages || isStartingCheckout}
+              onClick={images.length ? undefined : () => fileInputRef.current?.click()}
+              className="mt-5 h-12 w-full rounded-2xl text-base font-bold">
               {isStartingCheckout ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Store className="h-4 w-4" />}
-              {ui.payAndGenerate}
+              {images.length ? ui.payAndGenerate : locale === 'ko' ? '상품 사진 선택하기' : 'Choose product photos'}
             </Button>
 
             <p className="mt-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs leading-5 text-slate-600">

@@ -1,4 +1,30 @@
 ---
 import PhotoStudio from './PhotoStudio.astro';
+import PassportPhotoTool from './PassportPhotoTool';
+import Header from './Header.astro';
+import Footer from './Footer.astro';
+import Layout from '../layouts/Layout.astro';
+import '../styles/photo-purpose.css';
+
+interface Props { noindex?: boolean; originalOnly?: boolean }
+const { noindex = false, originalOnly = false } = Astro.props;
 ---
-<PhotoStudio mode="passport" />
+
+{originalOnly ? (
+  <Layout title="무료 여권사진 규격 맞추기 | ManyTool" description="촬영한 원본 여권사진을 35×45mm 비율로 자르고 규격 JPG로 저장하세요." noindex={noindex}>
+    <Header />
+    <main class="passport-page">
+      <nav class="photo-purpose-nav" aria-label="사진 도구">
+        <a href="/ai-id-photo/">증명사진</a>
+        <a href="/ai-passport-photo/">AI 여권 스타일</a>
+        <a href="/free-passport-photo/" aria-current="page">무료 여권사진 규격</a>
+      </nav>
+      <header class="mb-8">
+        <h1 class="text-3xl font-extrabold tracking-tight">무료 여권사진 규격 맞추기</h1>
+        <p class="mt-3 text-slate-600">흰 배경에서 촬영한 원본을 올려 35×45mm 비율로 자르고 JPG로 저장하세요.</p>
+      </header>
+      <PassportPhotoTool client:load />
+    </main>
+    <Footer />
+  </Layout>
+) : <PhotoStudio mode="passport" />}
