@@ -52,6 +52,7 @@ type JobResponse = {
 };
 
 type ConfigResponse = {
+  creditProducts?: { base?: unknown };
   paymentMode?: 'mock' | 'polar';
   paymentProducts?: {
     base?: boolean;
@@ -864,7 +865,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
         const payload = await response.json().catch(() => null) as ConfigResponse | null;
         if (!response.ok || !payload || cancelled) return;
         setPaymentMode(payload.paymentMode === 'polar' ? 'polar' : 'mock');
-        setIsPolarBaseReady(payload.paymentMode === 'polar' ? Boolean(payload.paymentProducts?.base) : true);
+        setIsPolarBaseReady(payload.paymentMode === 'polar' ? Boolean(payload.paymentProducts?.base || payload.creditProducts?.base) : true);
         setProviderReadiness({
           openai: Boolean(payload.readiness?.openAiReady),
           xai: Boolean(payload.readiness?.xaiReady)

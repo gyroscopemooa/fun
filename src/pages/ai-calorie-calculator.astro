@@ -368,7 +368,7 @@ const c = locale === 'ko' ? { title:'AI 칼로리 계산기', desc:'음식 사�
           if (response.ok && payload) {
             paymentMode = payload.paymentMode === 'polar' ? 'polar' : 'mock';
             isPolarBaseReady = paymentMode === 'polar'
-              ? Boolean(payload.paymentProducts?.calorie || payload.paymentProducts?.base)
+              ? Boolean(payload.paymentProducts?.calorie || payload.paymentProducts?.base || payload.creditProducts?.calorie)
               : true;
             updatePaymentNote();
           }

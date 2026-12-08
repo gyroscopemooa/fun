@@ -7,16 +7,16 @@ if (/^\/credits\/?$/.test(location.pathname)) {
     history.replaceState({}, '', location.pathname + location.search);
   }
 }
-window.manytoolCreditCheckout = async function (url, init) {
+window.manytoolCreditCheckout = async function (url, init, { creditProduct } = {}) {
   const inApp = typeof navigator !== "undefined" && /ManytoolAndroid/i.test(navigator.userAgent);
   // Android app: no single-purchase fallback; credits only.
   const original = () => inApp ? Promise.reject(new Error('앱에서는 크레딧으로만 이용할 수 있습니다. 크레딧 기능은 준비 중입니다.')) : fetch(url, init);
-  if (window.manytoolAiUnavailable) return original();
   const base = String(url).replace(/\/checkout$/, '');
   let body;
   let quote;
   try {
     body = JSON.parse(init.body);
+    if (creditProduct) body.productType = creditProduct;
     const response = await fetch(`${base}/credits/quote`, {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ productType: body.productType, detailPageRequest: body.productType === 'detail_page' ? { pageCount: body.detailPageRequest?.pageCount } : undefined }),

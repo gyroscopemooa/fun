@@ -1,3 +1,4 @@
+import { AI_PRODUCTS } from '../commerce/ai-products.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { installGoogleCreditRoutes } from './google.js';
 import { PACKS, readPricing, productKey } from './pricing.js';
@@ -9,7 +10,16 @@ const publicOrder = order => ({ orderId: order.id, status: order.status, paid: o
 const wrap = fn => async (req, res) => { try { await fn(req, res); } catch (error) { res.status(error.status ?? 500).json({ error: error.status ? error.message : '크레딧 요청을 처리하지 못했습니다.' }); console.error('[credits]', error.message); } };
 
 export function installCreditRoutes(app, { store, orders, verifyWebhook, env = process.env, fetcher = fetch }) {
-  const pricing = readPricing(env.CREDITS_TOOL_PRICING_JSON);
+  const supportedDefaults = Object.values(AI_PRODUCTS).filter(product =>
+    !['id_photo', 'passport', 'modelcut'].includes(product.id)
+  );
+  const defaults = Object.fromEntries(supportedDefaults.map(product => [
+    product.productType, { retailKrw: product.amount, costKrw: product.costBudgetKrw }
+  ]));
+  const pricing = {
+    ...readPricing(JSON.stringify(defaults)),
+    ...readPricing(env.CREDITS_TOOL_PRICING_JSON)
+  };
   const webBase = env.PUBLIC_WEB_BASE_URL || 'https://manytool.net';
   const origin = new URL(webBase).origin;
   const secure = new URL(webBase).protocol === 'https:';
@@ -148,4 +158,5 @@ export function installCreditRoutes(app, { store, orders, verifyWebhook, env = p
     if (req.body?.confirmed !== true) throw Object.assign(new Error('환불 예상액 확인이 필요합니다.'), { status: 400 });
     res.json(store.requestRefund(email(req), req.body?.topupId, req.body));
   }));
+  return enabled ? pricing : {};
 }

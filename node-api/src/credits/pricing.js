@@ -4,6 +4,7 @@ export const PACKS = Object.freeze([10, 50, 300].map(credits => Object.freeze({
 })));
 
 export const TOOL_LABELS = Object.freeze({
+  headshot: 'AI 프로필사진',
   base: 'AI 사진·이미지 생성', video_mkv_mp4: '동영상 MP4 변환',
   ai_name_premium: '이름 프리미엄', ai_pet_translator: 'AI 펫 번역기 30일 이용권',
   calorie: 'AI 칼로리 분석', ai_personal_color: 'AI 퍼스널컬러',

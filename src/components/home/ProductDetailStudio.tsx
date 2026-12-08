@@ -59,6 +59,8 @@ type StudioState = {
 };
 
 type PaymentMode = 'mock' | 'polar';
+const CREDIT_PAGE_COUNTS = [5, 7, 10, 15, 20];
+
 type PaymentProducts = {
   detail_page: boolean;
   detail_page_tiers?: Partial<Record<number, boolean>>;
@@ -529,8 +531,8 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
         if (cancelled) return;
         setPaymentMode(payload?.paymentMode === 'polar' ? 'polar' : 'mock');
         setPaymentProducts({
-          detail_page: Boolean(payload?.paymentProducts?.detail_page),
-          detail_page_tiers: payload?.paymentProducts?.detail_page_tiers ?? {}
+          detail_page: Boolean(payload?.paymentProducts?.detail_page || CREDIT_PAGE_COUNTS.some(count => payload?.creditProducts?.["detail_page_" + count])),
+          detail_page_tiers: Object.fromEntries(CREDIT_PAGE_COUNTS.map(count => [count, Boolean(payload?.paymentProducts?.detail_page_tiers?.[count] || payload?.creditProducts?.["detail_page_" + count])]))
         });
       } catch {
         if (cancelled) return;

@@ -1135,7 +1135,7 @@ const l = (ko: string, zh: string, en: string) => locale === 'ko' ? ko : locale 
             if (elements.submit instanceof HTMLButtonElement) elements.submit.disabled = true;
             return;
           }
-          if (paymentMode === 'polar' && !config?.paymentProducts?.ai_manseryeok) {
+          if (paymentMode === 'polar' && !config?.paymentProducts?.ai_manseryeok && !config?.creditProducts?.ai_manseryeok) {
             paymentMode = 'mock';
             setStatus('결제 상품이 아직 연결되지 않아 현재는 테스트 모드로 바로 풀이합니다.', '테스트 모드');
           }

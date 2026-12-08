@@ -326,7 +326,7 @@ const promoSlides = await Promise.all(
         if (!response.ok) throw new Error(`config failed: ${response.status}`);
         const payload = await response.json();
         apiReady = Boolean(payload?.readiness?.aiPersonalColorReady);
-        productReady = payload?.paymentMode === 'mock' || Boolean(payload?.paymentProducts?.ai_personal_color);
+        productReady = payload?.paymentMode === 'mock' || Boolean(payload?.paymentProducts?.ai_personal_color || payload?.creditProducts?.ai_personal_color);
       } catch {
         apiReady = false;
         productReady = false;

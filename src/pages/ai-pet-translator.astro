@@ -857,7 +857,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
           if (!response.ok || !payload) throw new Error('config fetch failed');
           serviceReady = Boolean(payload?.readiness?.petTranslatorReady);
           paymentMode = payload?.paymentMode === 'polar' ? 'polar' : 'mock';
-          orderReady = paymentMode === 'polar' ? Boolean(payload?.paymentProducts?.ai_pet_translator) : true;
+          orderReady = paymentMode === 'polar' ? Boolean(payload?.paymentProducts?.ai_pet_translator || payload?.creditProducts?.ai_pet_translator) : true;
         } catch {
           paymentMode = IS_LOCAL_HOST ? 'mock' : 'polar';
           serviceReady = true;

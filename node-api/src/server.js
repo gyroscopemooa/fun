@@ -133,6 +133,7 @@ app.use('/files', express.static(rootDir));
 
 // Credit money and login tokens must never live under the public /files mount.
 let creditStore = null;
+let creditProducts = {};
 let playTestImageCredits = null;
 if (process.env.CREDITS_ENABLED === 'true' || process.env.CREDITS_DB_PATH) {
   const { CreditStore } = await import('./credits/store.js');
@@ -150,7 +151,7 @@ if (process.env.CREDITS_ENABLED === 'true' || process.env.CREDITS_DB_PATH) {
     return originalSet(id, value);
   };
   // Definitions below are initialized before the server starts accepting requests.
-  installCreditRoutes(app, { store: creditStore, orders: db.orders, verifyWebhook: req => verifyPolarWebhook(req) });
+  creditProducts = installCreditRoutes(app, { store: creditStore, orders: db.orders, verifyWebhook: req => verifyPolarWebhook(req) });
   installPlayCreditRoutes(app, { store: creditStore });
   app.use((req, res, next) => {
     const json = res.json.bind(res);
@@ -529,6 +530,7 @@ app.get('/config', (_req, res) => {
     externalAiEnabled: isExternalAiEnabled(),
     paymentMode,
     supportedImageProviders: ['auto', 'openai_image', 'local_sharp', 'remove_bg', 'photoroom'],
+    creditProducts,
     paymentProducts: {
       ...Object.fromEntries(
         Object.entries(polarProducts).map(([key, value]) => [key, Boolean(value)])
@@ -849,7 +851,7 @@ const ensureAiPhotoOrder = async (orderId) => {
     error.statusCode = 404;
     throw error;
   }
-  if (order.productType !== 'base') {
+  if (order.productType !== 'base' && !(order.productType === 'headshot' && order.paymentMode === 'credits')) {
     logSecurityEvent('ai_photo_invalid_order_type', { orderId, productType: order.productType });
     const error = new Error('invalid order product type');
     error.statusCode = 400;
@@ -2117,6 +2119,9 @@ app.post('/generate', async (req, res) => {
     let order = null;
     if (paymentMode === 'polar' || db.orders.get(orderId)?.paymentMode === 'credits') {
       order = await ensureAiPhotoOrder(orderId);
+      if (order.productType === 'headshot' && toolType !== 'headshot') {
+        return res.status(402).json({ error: '이 주문은 프로필사진 생성에만 사용할 수 있습니다.' });
+      }
       claimCreditExecution(req, order);
     }
     if (order?.id) {
@@ -2152,11 +2157,14 @@ app.post('/generate', async (req, res) => {
       recommended: index === 0
     }));
 
-    job.status = 'done';
-    job.candidates = candidates;
-    job.pipelineReport = generation?.pipelineReport ?? null;
-    job.completedAt = new Date().toISOString();
-    job.originalUrl = `/files/originals/${path.basename(photo.originalPath)}`;
+    const completedJob = {
+      ...job,
+      status: 'done',
+      candidates,
+      pipelineReport: generation?.pipelineReport ?? null,
+      completedAt: new Date().toISOString(),
+      originalUrl: `/files/originals/${path.basename(photo.originalPath)}`
+    };
     if (order?.id) {
       db.orders.set(order.id, {
         ...order,
@@ -2164,9 +2172,9 @@ app.post('/generate', async (req, res) => {
         aiPhotoUsedAt: new Date().toISOString()
       });
     }
-    await persistJobSnapshot(job);
-
+    await persistJobSnapshot(completedJob);
     if (req.creditAsync) creditStore.finish(req.creditClaimed, true);
+    Object.assign(job, completedJob);
     if (res.headersSent) return;
     return res.status(201).json({
       jobId,

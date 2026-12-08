@@ -14,7 +14,7 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
   const [hydrated,setHydrated]=useState(false);
   const alive=useRef(true),objectUrl=useRef(''),activeController=useRef<AbortController|null>(null),running=useRef(false);
   const ready=Boolean(config?.readiness?.headshotReady&&config?.headshotOptionsVersion==='2026-11-15-v1');
-  const paymentReady=config?.paymentMode==='mock'||Boolean(config?.paymentProducts?.base);
+  const paymentReady=config?.paymentMode==='mock'||Boolean(config?.paymentProducts?.base || config?.creditProducts?.headshot);
   const save=(patch:Record<string,unknown>={})=>{try{sessionStorage.setItem(STORAGE,JSON.stringify({options,outfit,photoId,orderId,jobId,generatedOptions,downloaded,...patch}));}catch{/* State recovery is optional; never persist the original image. */}};
   const absolute=(path:string)=>new URL(path,apiBase).href;
   const read=async(response:Response)=>{const data=await response.json();if(!response.ok)throw Error(data.error||'요청에 실패했습니다. 잠시 후 다시 시도해주세요.');return data;};
@@ -74,7 +74,7 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
       if(!order){
         const checkoutFn=(window as any).manytoolCreditCheckout||fetch;
         const back=new URL(location.pathname,location.origin).href;
-        const checkout=await read(await checkoutFn(`${apiBase}/checkout`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({productType:'base',amount:990,currency:'USD',successUrl:back,returnUrl:back})}));
+        const checkout=await read(await checkoutFn(`${apiBase}/checkout`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({productType:'base',amount:990,currency:'USD',successUrl:back,returnUrl:back})},{creditProduct:'headshot'}));
         if(!checkout.orderId)throw Error('주문을 확인하지 못했습니다.');order=checkout.orderId;setOrderId(order);save({photoId:id,orderId:order});
         if(!checkout.paid){if(!checkout.checkoutUrl)throw Error('결제 페이지를 열지 못했습니다.');location.assign(checkout.checkoutUrl);return;}
       }
@@ -108,7 +108,7 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
       {select('framing','구도',[['shoulders','얼굴 · 어깨 중심'],['upper','여유 있는 상반신']])}
       {select('ratio','사용할 비율',[['portrait','세로 4:5'],['square','정사각 1:1']])}
       {select('retouch','보정',[['light','가벼운 피부 · 조명 정리'],['off','원래 피부 유지']])}
-      <div className="profile-purchase"><div><strong>$9.90</strong><span>후보 3장 생성 · 최종 1장 저장<br/>옵션 추가 비용 없음 · 최종 결제 금액은 결제 화면에서 확인</span></div><button id="profile-generate" className="purpose-primary" disabled={Boolean(!ready||!paymentReady||(!file&&!photoId)||locked)} onClick={()=>void generate()}>{busy?'프로필 준비 중…':orderId?'결제 확인하고 이어서 생성':'결제하고 프로필 3장 생성'}<span>↗</span></button><p className="purpose-fine">본인 사진 또는 처리 권한이 있는 사진을 사용해주세요. AI 편집 결과이며 여권·신분증 제출용이 아닙니다.</p></div>
+      <div className="profile-purchase"><div><strong>{config?.creditProducts?.headshot?.credits ? config.creditProducts.headshot.credits + ' 크레딧' : '$9.90'}</strong><span>후보 3장 생성 · 최종 1장 저장<br/>옵션 추가 비용 없음 · 최종 결제 금액은 결제 화면에서 확인</span></div><button id="profile-generate" className="purpose-primary" disabled={Boolean(!ready||!paymentReady||(!file&&!photoId)||locked)} onClick={()=>void generate()}>{busy?'프로필 준비 중…':orderId?'결제 확인하고 이어서 생성':'결제하고 프로필 3장 생성'}<span>↗</span></button><p className="purpose-fine">본인 사진 또는 처리 권한이 있는 사진을 사용해주세요. AI 편집 결과이며 여권·신분증 제출용이 아닙니다.</p></div>
       {(candidates.length>0||orderId)&&<button type="button" className="profile-reset" disabled={busy} onClick={reset}>새 프로필 준비하기</button>}
     </section>
     <section className="profile-results" aria-labelledby="profile-result-title"><div className="profile-result-heading"><div><span>프로필 미리보기</span><h2 id="profile-result-title">생성한 사진을 비교해보세요</h2></div><span className="profile-result-count">{candidates.length?`${candidates.length}개의 후보`:'생성 전 미리보기'}</span></div>

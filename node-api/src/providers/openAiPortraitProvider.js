@@ -114,7 +114,18 @@ export async function generateWithOpenAiImage({ inputPath, storageDir, jobId, to
     ...(/^gpt-image-1(\.|$|-)/.test(OPENAI_IMAGE_MODEL) ? { input_fidelity: 'high' } : {})
   });
   const images = await decodeImages(response);
-  if (!images.length) throw new Error('OpenAI image edit returned no images');
+  if (images.length < CANDIDATE_COUNT) throw new Error('OpenAI image edit returned too few images');
+  if (normalizedProfile) {
+    const fingerprint = buffer => sharp(buffer).flatten({ background: preset.background })
+      .resize(64, Math.round(64 * preset.outputHeight / preset.outputWidth), { fit: 'cover' })
+      .toColourspace('srgb').removeAlpha().raw().toBuffer();
+    const original = await fingerprint(source);
+    const unchanged = await Promise.all(images.map(async image => {
+      const result = await fingerprint(image);
+      return result.every((value, index) => Math.abs(value - original[index]) <= 2);
+    }));
+    if (unchanged.some(Boolean)) throw new Error('OpenAI image edit returned an unchanged profile photo');
+  }
   const generationMs = Date.now() - startedAt;
 
   const generated = [];
