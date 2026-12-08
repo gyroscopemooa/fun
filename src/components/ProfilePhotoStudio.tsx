@@ -12,6 +12,7 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
   const [candidates,setCandidates]=useState<Candidate[]>([]),[selected,setSelected]=useState(''),[generatedOptions,setGeneratedOptions]=useState<Options|null>(null),[downloaded,setDownloaded]=useState('');
   const [photoId,setPhotoId]=useState(''),[orderId,setOrderId]=useState(''),[jobId,setJobId]=useState('');
   const [hydrated,setHydrated]=useState(false);
+  const fileInput=useRef<HTMLInputElement>(null);
   const alive=useRef(true),objectUrl=useRef(''),activeController=useRef<AbortController|null>(null),running=useRef(false);
   const ready=Boolean(config?.readiness?.headshotReady&&config?.headshotOptionsVersion==='2026-11-15-v1');
   const paymentReady=config?.paymentMode==='mock'||Boolean(config?.paymentProducts?.base || config?.creditProducts?.headshot);
@@ -37,9 +38,23 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
     }
     if(alive.current)throw Error('생성이 지연되고 있습니다. 이 페이지를 다시 열면 같은 작업 상태를 이어서 확인할 수 있습니다. 중복 결제하지 마세요.');
   };
+  const loadConfig=async(signal?:AbortSignal)=>{
+    setConfig(null);
+    setStatus('서버 연결 확인 중…');
+    try{
+      const next=await read(await fetch(`${apiBase}/config`,{signal}));
+      if(!alive.current)return;
+      setConfig(next);
+      setStatus(next.readiness?.headshotReady?'프로필 스튜디오 연결됨':'프로필 생성 서버 준비 중입니다.');
+    }catch(error){
+      if(signal?.aborted||!alive.current)return;
+      setStatus('서버에 연결하지 못했습니다.');
+      setConfig({connectionFailed:true});
+    }
+  };
   useEffect(()=>{
     alive.current=true;setHydrated(true);const controller=new AbortController();
-    void fetch(`${apiBase}/config`,{signal:controller.signal}).then(read).then(c=>{if(alive.current){setConfig(c);setStatus(c.readiness?.headshotReady?'프로필 스튜디오 연결됨':'프로필 생성 서버 준비 중입니다. 옵션을 먼저 둘러보세요.');}}).catch(e=>{if(e.name!=='AbortError'&&alive.current)setStatus('서버에 연결하지 못했습니다. 페이지를 새로고침해주세요.');});
+    void loadConfig(controller.signal);
     try{
       const saved=JSON.parse(sessionStorage.getItem(STORAGE)||'null');
       if(saved){setOptions({...defaults,...saved.options});setOutfit(saved.outfit||'current');setPhotoId(saved.photoId||'');setOrderId(saved.orderId||'');setJobId(saved.jobId||'');setGeneratedOptions(saved.generatedOptions||null);setDownloaded(saved.downloaded||'');
@@ -95,20 +110,29 @@ export default function ProfilePhotoStudio({apiBase='https://api.manytool.net'}:
   const reset=()=>{if(busy)return;if(candidates.length&&!window.confirm('현재 후보를 닫고 새 프로필을 준비할까요? 새 생성은 별도 결제가 필요합니다.'))return;setCandidates([]);setSelected('');setJobId('');setOrderId('');setPhotoId('');setFile(null);setSource('');setGeneratedOptions(null);setDownloaded('');setError('');setStatus('새 사진과 스타일을 선택해주세요.');URL.revokeObjectURL(objectUrl.current);sessionStorage.removeItem(STORAGE);};
   const current=candidates.find(v=>v.id===selected);
   const locked=!hydrated||busy||candidates.length>0;
+  const hasPhoto=Boolean(file||photoId);
+  const canContinue=!locked&&(!hasPhoto||config?.connectionFailed||(ready&&paymentReady));
+  const actionLabel=busy?'프로필 준비 중…'
+    : !hasPhoto?'사진 선택하기'
+    : config?.connectionFailed?'서버 다시 연결하기'
+    : !config?'서버 연결 확인 중…'
+    : !ready?'프로필 생성 준비 중'
+    : !paymentReady?'결제 준비 중'
+    : orderId?'결제 확인하고 이어서 생성':'결제하고 프로필 3장 생성';
   const label=(items:{id:string;label:string}[],id:string)=>items.find(v=>v.id===id)?.label||id;
   const select=(key:keyof Options,title:string,items:[string,string][])=> <fieldset disabled={Boolean(locked)} className="profile-option"><legend>{title}</legend><div className="profile-pill-options">{items.map(([value,text])=><button type="button" key={value} aria-pressed={options[key]===value} onClick={()=>choose(key,value)}>{text}</button>)}</div></fieldset>;
   return <div className="profile-workbench" data-profile-studio>
     <section className="profile-controls" aria-labelledby="profile-style-title">
       <div className="purpose-section-title"><span>01</span><div><h2 id="profile-style-title">어디에서 쓰실 사진인가요?</h2><p>같은 얼굴, 용도에 맞는 분위기.</p></div></div>
       <fieldset disabled={Boolean(locked)} className="profile-purpose-options"><legend className="sr-only">사용 목적</legend>{purposes.map(p=><button key={p.id} type="button" aria-pressed={options.purpose===p.id} onClick={()=>choose('purpose',p.id)}><small>{p.mark}</small><strong>{p.label}</strong><span>{p.detail}</span></button>)}</fieldset>
-      <label className="profile-upload">{source?<img src={source} alt="선택한 원본 사진"/>:<span className="profile-upload-symbol" aria-hidden="true">＋</span>}<span><strong>{photoId&&!file?'이전에 업로드한 사진으로 이어서 준비':'내 사진 선택'}</strong><small>정면에 가까운 사진 · JPG/PNG/WebP · 최대 12MB</small></span><input id="profile-file" type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(locked)} onChange={e=>void pick(e.target.files?.[0])}/></label>
+      <label className="profile-upload">{source?<img src={source} alt="선택한 원본 사진"/>:<span className="profile-upload-symbol" aria-hidden="true">＋</span>}<span><strong>{photoId&&!file?'이전에 업로드한 사진으로 이어서 준비':'내 사진 선택'}</strong><small>정면에 가까운 사진 · JPG/PNG/WebP · 최대 12MB</small></span><input id="profile-file" ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(locked)} onChange={e=>void pick(e.target.files?.[0])}/></label>
       <fieldset disabled={Boolean(locked)} className="profile-option"><legend>배경의 분위기</legend><div className="profile-backgrounds">{backgrounds.map(b=><button type="button" key={b.id} aria-label={b.label} aria-pressed={options.background===b.id} onClick={()=>choose('background',b.id)}><span style={{background:b.color}}/><small>{b.label}</small></button>)}</div></fieldset>
       <fieldset disabled={Boolean(locked)} className="profile-option"><legend>의상</legend><div className="profile-pill-options">{[['current','현재 옷 유지'],['suit','비즈니스 정장'],['smart','스마트 캐주얼']].map(([id,text])=><button type="button" key={id} aria-pressed={outfit===id} onClick={()=>setOutfit(id)}>{text}</button>)}</div></fieldset>
       {select('expression','표정',[['smile','자연스러운 미소'],['neutral','차분한 표정']])}
       {select('framing','구도',[['shoulders','얼굴 · 어깨 중심'],['upper','여유 있는 상반신']])}
       {select('ratio','사용할 비율',[['portrait','세로 4:5'],['square','정사각 1:1']])}
       {select('retouch','보정',[['light','가벼운 피부 · 조명 정리'],['off','원래 피부 유지']])}
-      <div className="profile-purchase"><div><strong>{config?.creditProducts?.headshot?.credits ? config.creditProducts.headshot.credits + ' 크레딧' : '$9.90'}</strong><span>후보 3장 생성 · 최종 1장 저장<br/>옵션 추가 비용 없음 · 최종 결제 금액은 결제 화면에서 확인</span></div><button id="profile-generate" className="purpose-primary" disabled={Boolean(!ready||!paymentReady||(!file&&!photoId)||locked)} onClick={()=>void generate()}>{busy?'프로필 준비 중…':orderId?'결제 확인하고 이어서 생성':'결제하고 프로필 3장 생성'}<span>↗</span></button><p className="purpose-fine">본인 사진 또는 처리 권한이 있는 사진을 사용해주세요. AI 편집 결과이며 여권·신분증 제출용이 아닙니다.</p></div>
+      <div className="profile-purchase"><div><strong>{config?.creditProducts?.headshot?.credits ? config.creditProducts.headshot.credits + ' 크레딧' : '$9.90'}</strong><span>후보 3장 생성 · 최종 1장 저장<br/>옵션 추가 비용 없음 · 최종 결제 금액은 결제 화면에서 확인</span></div><button id="profile-generate" className="purpose-primary" disabled={!canContinue} onClick={()=>{if(!hasPhoto)fileInput.current?.click();else if(config?.connectionFailed)void loadConfig();else void generate();}}>{actionLabel}<span>↗</span></button><p className="purpose-fine">본인 사진 또는 처리 권한이 있는 사진을 사용해주세요. AI 편집 결과이며 여권·신분증 제출용이 아닙니다.</p></div>
       {(candidates.length>0||orderId)&&<button type="button" className="profile-reset" disabled={busy} onClick={reset}>새 프로필 준비하기</button>}
     </section>
     <section className="profile-results" aria-labelledby="profile-result-title"><div className="profile-result-heading"><div><span>프로필 미리보기</span><h2 id="profile-result-title">생성한 사진을 비교해보세요</h2></div><span className="profile-result-count">{candidates.length?`${candidates.length}개의 후보`:'생성 전 미리보기'}</span></div>
