@@ -1,5 +1,5 @@
 ---
-const rawApiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? '').trim();
+const rawApiBase = import.meta.env.PUBLIC_NODE_API_BASE?.trim() || (import.meta.env.DEV ? 'http://127.0.0.1:8787' : 'https://api.manytool.net');
 const { initialView = 'analysis' } = Astro.props;
 ---
 

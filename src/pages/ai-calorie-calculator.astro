@@ -10,7 +10,7 @@ import CalorieResultPanel from '../components/calorie/CalorieResultPanel';
 import CalorieSampleShowcase from '../components/calorie/CalorieSampleShowcase';
 import { detectLocale } from '../lib/i18n';
 
-const rawApiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? '').trim();
+const rawApiBase = import.meta.env.PUBLIC_NODE_API_BASE?.trim() || (import.meta.env.DEV ? 'http://127.0.0.1:8787' : 'https://api.manytool.net');
 const apiBase = rawApiBase.replace(/\/+$/, '');
 const locale = detectLocale(Astro.url.pathname);
 const c = locale === 'ko' ? { title:'AI 칼로리 계산기', desc:'음식 사진 한 장으로 영양과 칼로리를 추정하고 목표에 맞춘 식단 리포트를 제공합니다.', upload:'음식 사진 올리기', uploadDesc:'식판, 디저트, 간식, 음료 사진도 분석할 수 있어요.', choose:'음식 사진 선택', photoHint:'위에서 내려다보거나 45도로 찍은 사진일수록 정확해요.', goal:'나의 목표', lose:'체중 감량', maintain:'체중 유지', gain:'근력 증가', goalHint:'목표에 따라 식단 점수와 추천이 달라져요.', info:'이런 걸 알려드려요', infoItems:['총 칼로리와 추정 범위','탄단지와 주요 영양소','식단 점수와 대체 메뉴'], caution:'사진만으로 분석하므로 실제 중량과 조리법에 따라 차이가 날 수 있어요.', analyze:'칼로리 분석하기', status:'사진을 첨부하면 음식별 추정 칼로리와 식단 리포트를 보여줍니다.', report:'내 식단 리포트' } : locale === 'zh' ? { title:'AI 热量计算器', desc:'上传一张食物照片，AI 即可估算营养和热量，并根据目标生成饮食报告。结果仅供参考。', upload:'上传食物照片', uploadDesc:'也支持餐盘、甜点、零食和饮料照片。', choose:'选择食物照片', photoHint:'俯拍或45度角照片通常更容易分析。', goal:'我的目标', lose:'减脂', maintain:'维持体重', gain:'增肌', goalHint:'饮食评分和建议会根据目标调整。', info:'报告内容', infoItems:['总热量和估算范围','宏量营养素与主要营养信息','饮食评分与替换建议'], caution:'仅根据照片估算，实际重量和烹饪方式可能造成差异。', analyze:'分析热量', status:'上传照片后，这里会显示热量估算和饮食报告。', report:'我的饮食报告' } : { title:'AI Calorie Calculator', desc:'Upload one food photo to estimate nutrition and calories and receive a goal-based meal report.', upload:'Upload a food photo', uploadDesc:'Meal plates, desserts, snacks, and drinks are supported.', choose:'Choose a food photo', photoHint:'Top-down or 45-degree photos usually work best.', goal:'My goal', lose:'Weight loss', maintain:'Maintain weight', gain:'Build muscle', goalHint:'Scores and recommendations change with your goal.', info:'What you will get', infoItems:['Total calories and estimated range','Macros and key nutrients','Meal score and healthier swaps'], caution:'Photo estimates can differ from actual weight and preparation.', analyze:'Analyze calories', status:'Upload a photo to see calorie estimates and a meal report.', report:'My meal report' };
@@ -269,7 +269,7 @@ const c = locale === 'ko' ? { title:'AI 칼로리 계산기', desc:'음식 사�
 
       const analyzeCurrentFile = async () => {
         if (!selectedFile) {
-          setStatus(tr('먼저 음식 사진을 첨부해주세요.','请先上传食物照片。','Upload a food photo first.'));
+          fileInput?.click();
           return;
         }
 
@@ -325,7 +325,7 @@ const c = locale === 'ko' ? { title:'AI 칼로리 계산기', desc:'음식 사�
 
       analyzeButton?.addEventListener('click', async () => {
         if (!selectedFile) {
-          setStatus(tr('먼저 음식 사진을 첨부해주세요.','请先上传食物照片。','Upload a food photo first.'));
+          fileInput?.click();
           return;
         }
 

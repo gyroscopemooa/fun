@@ -568,7 +568,7 @@ const PROVIDER_LABELS: Record<Provider, string> = {
 
 const RAW_API_BASE = import.meta.env.PUBLIC_NODE_API_BASE?.trim() ?? '';
 const DEV_API_BASE = 'http://127.0.0.1:8787';
-const API_BASE = (RAW_API_BASE || (import.meta.env.DEV ? DEV_API_BASE : '')).replace(/\/+$/, '');
+const API_BASE = (RAW_API_BASE || (import.meta.env.DEV ? DEV_API_BASE : 'https://api.manytool.net')).replace(/\/+$/, '');
 const PAYMENT_DELAY_MS = 1400;
 const JOB_POLL_MS = 2500;
 const JOB_TIMEOUT_MS = 180000;
@@ -1063,20 +1063,16 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       window.location.reload();
       return;
     }
-    if (!uploadedImage) return;
+    if (!uploadedImage) {
+      openFilePicker();
+      return;
+    }
 
     const safeInput = sanitizeInputForClient(activeUserInput);
     if (activeContent.inputRequired && !safeInput) {
       setIsModalOpen(true);
       setGenerationPhase('error');
       setErrorMessage('자유형 모드는 짧은 스타일 설명이 필요합니다.');
-      return;
-    }
-    // Open checkout before entering generation state. A payment choice is not an AI failure.
-    if (!inAndroidPlayTest && window.manytoolAiUnavailable && window.manytoolShowPaymentChoices) {
-      setIsModalOpen(false);
-      setErrorMessage('');
-      window.manytoolShowPaymentChoices();
       return;
     }
     if (!API_BASE) {
@@ -1499,7 +1495,6 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
           <button
             type="button"
             data-manytool-image-generate
-            disabled={!uploadedImage || !providerReadiness[DEFAULT_PROVIDER] || (!inAndroidPlayTest && paymentMode === 'polar' && !isPolarBaseReady)}
             onClick={() => {
               void handleGenerate(DEFAULT_PROVIDER);
             }}
@@ -1509,7 +1504,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
                 : 'bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 hover:scale-[1.01]'
             }`}
           >
-            {providerReadiness[DEFAULT_PROVIDER] ? `${ENGINE_LABEL}로 ${activeContent.buttonLabel}` : `${ENGINE_LABEL} 준비 중`}
+            {uploadedImage ? `${ENGINE_LABEL}로 ${activeContent.buttonLabel}` : generatorCopy.upload}
           </button>
         </div>
       </div>

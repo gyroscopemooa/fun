@@ -8,7 +8,7 @@ import PetSampleShowcase from '../components/pet/PetSampleShowcase';
 import { detectLocale } from '../lib/i18n';
 import { petText } from '../lib/pet-i18n';
 
-const rawApiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? '').trim();
+const rawApiBase = import.meta.env.PUBLIC_NODE_API_BASE?.trim() || (import.meta.env.DEV ? 'http://127.0.0.1:8787' : 'https://api.manytool.net');
 const apiBase = rawApiBase.replace(/\/+$/, '');
 const locale = detectLocale(Astro.url.pathname);
 const text = petText(locale);

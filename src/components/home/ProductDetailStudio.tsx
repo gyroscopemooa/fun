@@ -82,7 +82,7 @@ const useStudioStore = create<StudioState>((set) => ({
 const MAX_IMAGES = 30;
 const RAW_API_BASE = import.meta.env.PUBLIC_NODE_API_BASE?.trim() ?? '';
 const DEV_API_BASE = 'http://127.0.0.1:8787';
-const API_BASE = (RAW_API_BASE || (import.meta.env.DEV ? DEV_API_BASE : '')).replace(/\/+$/, '');
+const API_BASE = (RAW_API_BASE || (import.meta.env.DEV ? DEV_API_BASE : 'https://api.manytool.net')).replace(/\/+$/, '');
 const EXPORT_WIDTH = 860;
 const SHOW_DEBUG_SCENARIOS = import.meta.env.DEV || import.meta.env.PUBLIC_DETAIL_PAGE_DEBUG === 'true';
 const DETAIL_PAGE_REQUEST_PATH = '/commerce/detail-page/generate';
@@ -748,11 +748,6 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
   const onStartCheckout = handleSubmit(async (formValues) => {
     if (!images.length) {
       toast.error(ui.uploadAtLeastOne);
-      return;
-    }
-
-    if (window.manytoolAiUnavailable && window.manytoolShowPaymentChoices) {
-      window.manytoolShowPaymentChoices();
       return;
     }
 

@@ -859,9 +859,12 @@ const sizePresets = [
       }
     };
 
+    const generateLabel = generateBtn?.textContent?.trim() || 'AI 사진 만들기';
+    let checkoutPending = false;
     const updateGenerateAvailability = () => {
       if (generateBtn instanceof HTMLButtonElement) {
-        generateBtn.disabled = isGenerating || !apiOnline || !providerAvailability.openai_image || !sourceDataUrl || Boolean(sourceUploadAssessment?.blocking);
+        generateBtn.disabled = isGenerating || checkoutPending || Boolean(sourceDataUrl && sourceUploadAssessment?.blocking);
+        generateBtn.textContent = !sourceDataUrl ? '사진 선택하기' : generateLabel;
         generateBtn.classList.toggle('opacity-60', Boolean(sourceUploadAssessment?.blocking));
       }
     };
@@ -1820,7 +1823,7 @@ const sizePresets = [
         apiOnline = true;
         paymentMode = config?.paymentMode ?? 'mock';
         paymentProducts = {
-          base: Boolean(config?.paymentProducts?.base),
+          base: Boolean(config?.paymentProducts?.base || config?.creditProducts?.base),
           add2: Boolean(config?.paymentProducts?.add2),
           add3: Boolean(config?.paymentProducts?.add3),
           add7: Boolean(config?.paymentProducts?.add7)
@@ -2032,6 +2035,13 @@ const sizePresets = [
 
     if (generateBtn instanceof HTMLButtonElement) {
       generateBtn.addEventListener('click', async () => {
+        if (!sourceDataUrl) {
+          fileInput?.click();
+          return;
+        }
+        if (checkoutPending || isGenerating) return;
+        checkoutPending = true;
+        updateGenerateAvailability();
         try {
           if (!apiOnline || !providerAvailability.openai_image) throw new Error('AI 서버 연결을 확인한 뒤 다시 시도해주세요.');
           const generationOrderId = await ensureBaseCheckoutForGeneration();
@@ -2047,6 +2057,9 @@ const sizePresets = [
             return;
           }
           setStatus(error instanceof Error ? error.message : '사진 생성에 실패했습니다. 잠시 후 다시 시도해주세요.');
+        } finally {
+          checkoutPending = false;
+          updateGenerateAvailability();
         }
       });
     }

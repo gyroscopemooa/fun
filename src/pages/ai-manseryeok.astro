@@ -5,7 +5,7 @@ import Footer from '../components/Footer.astro';
 import ManseryeokShareCard from '../components/manseryeok/ManseryeokShareCard';
 import { detectLocale } from '../lib/i18n';
 
-const rawApiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? '').trim();
+const rawApiBase = import.meta.env.PUBLIC_NODE_API_BASE?.trim() || (import.meta.env.DEV ? 'http://127.0.0.1:8787' : 'https://api.manytool.net');
 const apiBase = rawApiBase.replace(/\/+$/, '');
 const locale = detectLocale(Astro.url.pathname);
 const s = locale === 'zh' ? {
@@ -1090,7 +1090,6 @@ const l = (ko: string, zh: string, en: string) => locale === 'ko' ? ko : locale 
         try {
           const payload = buildPayload();
           savePayload(payload);
-          if(window.manytoolAiUnavailable && window.manytoolShowPaymentChoices){window.manytoolShowPaymentChoices();return;}
           if (!currentOrderId) {
             setLoading(true, '결제 준비', '결제 정보를 만들고 결제 확인 후 바로 만세력 분석으로 이어질 준비를 하고 있습니다.');
             setStatus('결제 정보를 생성하는 중입니다.', '결제 준비');

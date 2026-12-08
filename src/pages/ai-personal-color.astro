@@ -18,7 +18,7 @@ import promo4 from '../assets/personal-color/promo-4.png';
 import promo5 from '../assets/personal-color/promo-5.png';
 import { detectLocale } from '../lib/i18n';
 
-const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'http://127.0.0.1:8787').replace(/\/+$/, '');
+const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE?.trim() || (import.meta.env.DEV ? 'http://127.0.0.1:8787' : 'https://api.manytool.net')).replace(/\/+$/, '');
 const locale = detectLocale(Astro.url.pathname);
 const localizedCopy = {
   ko: {
@@ -252,9 +252,11 @@ const promoSlides = await Promise.all(
       statusBoxEl.textContent = message;
     };
 
+    const analyzeLabel = analyzeBtn?.textContent?.trim() || '분석 시작';
     const setAnalyzeEnabled = () => {
       if (!(analyzeBtn instanceof HTMLButtonElement)) return;
-      analyzeBtn.disabled = !imageDataUrl || checkingConnection || analyzing;
+      analyzeBtn.disabled = analyzing || Boolean(imageDataUrl && checkingConnection);
+      if (!analyzing) analyzeBtn.textContent = imageDataUrl ? analyzeLabel : '사진 선택하기';
     };
 
     const stopCamera = () => {
@@ -475,12 +477,12 @@ const promoSlides = await Promise.all(
     });
 
     analyzeBtn?.addEventListener('click', async () => {
-      if (checkingConnection || analyzing) return;
+      if (analyzing) return;
       if (!imageDataUrl) {
-        setStatus('먼저 사진을 준비해 주세요.', 'error');
+        fileInput?.click();
         return;
       }
-      if(window.manytoolAiUnavailable && window.manytoolShowPaymentChoices){window.manytoolShowPaymentChoices();return;}
+      if (checkingConnection) return;
       if (!apiReady || !productReady) {
         setStatus('분석 서비스 연결을 확인하고 있어요.');
         if (!(await fetchConfig())) {
