@@ -15,7 +15,11 @@ declare global {
   }
 }
 
-export function PersonalColorResultPanel({ locale = 'en' }: { locale?: PersonalColorLocale }) {
+export function PersonalColorResultPanel({ locale = 'en', drapeBestPhotoUrl, drapeWorstPhotoUrl }: {
+  locale?: PersonalColorLocale;
+  drapeBestPhotoUrl?: string;
+  drapeWorstPhotoUrl?: string;
+}) {
   const [analysis, setAnalysis] = useState<PersonalColorAnalysis | null>(null);
   const [photoUrl, setPhotoUrl] = useState('');
 
@@ -46,7 +50,8 @@ export function PersonalColorResultPanel({ locale = 'en' }: { locale?: PersonalC
     );
   }
 
-  return <PersonalColorReport analysis={analysis} photoUrl={photoUrl || undefined} locale={locale} />;
+  return <PersonalColorReport analysis={analysis} photoUrl={photoUrl || undefined} locale={locale}
+    drapeBestPhotoUrl={drapeBestPhotoUrl} comparePhotoUrl={drapeWorstPhotoUrl} />;
 }
 
 export default PersonalColorResultPanel;

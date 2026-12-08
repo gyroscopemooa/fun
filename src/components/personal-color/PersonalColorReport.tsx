@@ -184,9 +184,9 @@ function Dot({ swatch, label }: { swatch: Swatch; label: string }) {
   );
 }
 
-type Props = { analysis: PersonalColorAnalysis; photoUrl?: string; comparePhotoUrl?: string; sample?: boolean; locale?: PersonalColorLocale };
+type Props = { analysis: PersonalColorAnalysis; photoUrl?: string; drapeBestPhotoUrl?: string; comparePhotoUrl?: string; sample?: boolean; locale?: PersonalColorLocale };
 
-export function PersonalColorReport({ analysis, photoUrl, comparePhotoUrl, sample = false, locale = 'en' }: Props) {
+export function PersonalColorReport({ analysis, photoUrl, drapeBestPhotoUrl, comparePhotoUrl, sample = false, locale = 'en' }: Props) {
   const t = personalColorText(locale);
   const report = useMemo(() => toReport(analysis), [analysis]);
   const [selectedHex, setSelectedHex] = useState('');
@@ -298,7 +298,7 @@ export function PersonalColorReport({ analysis, photoUrl, comparePhotoUrl, sampl
         {palette(report.best)}
       </section>
 
-      <DrapeStudio report={report} photoUrl={photoUrl} comparePhotoUrl={comparePhotoUrl} locale={locale} />
+      <DrapeStudio report={report} photoUrl={drapeBestPhotoUrl ?? photoUrl} comparePhotoUrl={comparePhotoUrl} locale={locale} />
 
       <section className="py-7">
         {heading(t.hairColor)}

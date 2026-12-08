@@ -157,7 +157,7 @@ const promoSlides = await Promise.all(
     <section id="personal-color-report" class="mt-6 scroll-mt-20">
       <h2 class="mt-1 text-xl font-black text-slate-900">{reportCopy.report}</h2>
       <div class="mt-4">
-        <PersonalColorResultPanel client:load locale={locale} />
+        <PersonalColorResultPanel client:load locale={locale} drapeBestPhotoUrl={sampleLeftUrl} drapeWorstPhotoUrl={sampleRightUrl} />
       </div>
     </section>
 

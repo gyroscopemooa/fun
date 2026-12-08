@@ -79,7 +79,9 @@ export function DrapeStudio({ report, photoUrl, comparePhotoUrl, locale = 'en' }
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h4 className="mt-1 text-lg font-black text-slate-900">{t.drapeTitle}</h4>
-          <p className="mt-1 text-xs text-slate-500">{locale === 'ko' ? '같은 사진에 색을 나란히 놓고 보는 가상 비교입니다. 실제 진단은 자연광에서 확인해 주세요.' : 'Compare colors next to the same photo. This is a virtual preview.'}</p>
+          <p className="mt-1 text-xs text-slate-500">{comparePhotoUrl
+            ? (locale === 'ko' ? '베스트·워스트 샘플 사진입니다. 컬러를 고르면 사진 아래 색상 띠가 바뀝니다.' : 'Best and worst sample photos. Select a color to change the swatch below each photo.')
+            : (locale === 'ko' ? '같은 사진에 색을 나란히 놓고 보는 가상 비교입니다.' : 'Compare colors next to the same photo in this virtual preview.')}</p>
         </div>
         <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
           {([['compare', t.compare], ['best', t.best], ['avoid', t.worst]] as const).map(([value, label]) => (
@@ -103,7 +105,7 @@ export function DrapeStudio({ report, photoUrl, comparePhotoUrl, locale = 'en' }
           </div>
         ) : (
           <div className="mx-auto w-full max-w-[320px]">
-            <DrapeStage {...stageBase} drape={list[safeIndex]} caption={`${mode === 'best' ? t.best : t.worst} · ${list[safeIndex].name}`} tone={mode} />
+            <DrapeStage {...stageBase} photoUrl={mode === 'avoid' ? (comparePhotoUrl ?? photoUrl) : photoUrl} drape={list[safeIndex]} caption={`${mode === 'best' ? t.best : t.worst} · ${list[safeIndex].name}`} tone={mode} />
           </div>
         )}
 
