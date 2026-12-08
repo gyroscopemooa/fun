@@ -1186,7 +1186,7 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
               <div className="min-w-0 sm:text-right">
                 <p className="text-xs uppercase tracking-[0.18em] text-slate-400">{ui.estimated}</p>
                 <p className="text-lg font-black text-slate-900">{AI_PRODUCTS[`detail_page_${normalizedPageCount}`].amount.toLocaleString('ko-KR')}원</p>
-                <p className="text-xs text-slate-400">출시 예정가 · 현재 실제 결제 없음</p>
+                <p className="text-xs text-slate-400">최종 결제 금액은 결제 화면에서 확인할 수 있습니다.</p>
               </div>
             </div>
 
