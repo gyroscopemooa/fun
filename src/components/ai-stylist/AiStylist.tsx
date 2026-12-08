@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, ImagePlus, Plus, Shirt, SlidersHorizontal, ClipboardList, Info, Trash2, UserRound } from 'lucide-react';
 import './ai-stylist.css';
+import samplePerson from './samples/person.jpg?url';
+import sampleFleece from './samples/fleece.jpg?url';
+import sampleResult from './samples/result.jpg?url';
 import { AI_STYLIST_PRICING, quoteAiStylist } from '../../../shared/ai-stylist-pricing.js';
 
 declare global { interface Window { manytoolShowPaymentChoices?: (options?: { stylistCount?: number }) => void; } }
@@ -149,5 +152,14 @@ export default function AiStylist() {
       ].map(([title, text]) => <div className="stylist-analysis-row" key={title}><Check size={16} /><div><strong>{title}</strong><p>{text}</p></div></div>)}<small>퍼스널컬러는 사진 조명에 영향을 받으며, 실제 핏·사이즈를 측정하는 기능은 아니에요.</small></div></div>
     </section>
     <p className="stylist-privacy">사진은 현재 브라우저에서만 미리보기로 사용됩니다. 새로고침하면 초기화돼요. 본인 사진과 사용할 권한이 있는 옷 사진을 준비해주세요.</p>
+    <section className="stylist-card stylist-sample" aria-labelledby="stylist-sample-title">
+      <h2 id="stylist-sample-title">AI 코디 샘플</h2>
+      <p>인물 사진과 재킷 사진으로 만든 전신 착장이에요.</p>
+      <div className="stylist-sample-grid">
+        <figure><img src={samplePerson} loading="lazy" width={120} height={160} alt="흰 셔츠를 입은 인물 원본" /><figcaption>인물 사진</figcaption></figure>
+        <figure><img src={sampleFleece} loading="lazy" width={800} height={800} alt="베이지 플리스 재킷의 앞면, 뒷면과 디테일" /><figcaption>옷 사진</figcaption></figure>
+        <figure className="stylist-sample-result"><img src={sampleResult} loading="lazy" width={1024} height={1536} alt="플리스 재킷과 검은 바지를 입은 전신 착장" /><figcaption>AI 착장 결과</figcaption></figure>
+      </div>
+    </section>
   </div>;
 }

@@ -12,3 +12,56 @@
 @media(max-width:900px){.stylist-workspace{grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr)}.stylist-card,.stylist-analysis,.stylist-pricing{padding:22px}.stylist-garment-grid{grid-template-columns:1fr}.stylist-add{min-height:130px}.stylist-action{align-items:start;flex-direction:column}.stylist-action-buttons{width:100%;justify-content:stretch}.stylist-action-buttons>button{flex:1}}
 @media(max-width:600px){.stylist-hero{padding:12px 2px 28px}.stylist-hero h1{font-size:35px;letter-spacing:-1.5px}.stylist-hero>p{font-size:15px}.stylist-hero-tags span{font-size:11px;padding:7px 9px}.stylist-service-note{padding:16px}.stylist-service-note p{font-size:12px}.stylist-workspace,.stylist-result-grid{grid-template-columns:1fr;gap:16px}.stylist-card,.stylist-pricing,.stylist-analysis{padding:20px;border-radius:20px}.stylist-section-heading h2,.stylist-pricing-heading h2{font-size:19px}.stylist-section-heading{margin-bottom:20px}.stylist-person .stylist-photo label{min-height:215px}.stylist-garment-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stylist-garment .stylist-photo label{min-height:155px}.stylist-garment .stylist-upload-copy>span{display:none}.stylist-garment .stylist-upload-copy strong{font-size:11px}.stylist-garment .stylist-upload-copy small{font-size:9px}.stylist-add{min-height:230px}.stylist-category{font-size:11px;gap:6px}.stylist-pricing-heading{flex-direction:column;gap:12px}.stylist-price-options{gap:5px;margin-top:18px}.stylist-price-options>div{padding:12px 3px;gap:7px;border-radius:10px}.stylist-price-options strong{font-size:13px}.stylist-price-options span,.stylist-price-options small{font-size:10px}.stylist-price-summary{flex-direction:column;align-items:start;gap:12px}.stylist-price-summary>strong{font-size:22px}.stylist-action{gap:18px;margin-bottom:32px}.stylist-action-buttons{flex-direction:column-reverse}.stylist-action-buttons>button{width:100%;min-height:55px}.stylist-prompt textarea{font-size:13px;padding:14px}.stylist-prompt-footer{gap:8px}.stylist-prompt-footer button{font-size:10px;padding:7px 8px}.stylist-result-heading h2{font-size:24px}.stylist-result-image{min-height:300px}.stylist-consent{font-size:11px;padding-top:18px}.stylist-analysis-row p{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.ai-stylist *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+.stylist-sample {
+  margin-block: 16px;
+}
+
+.stylist-sample h2 {
+  margin: 0 0 6px;
+  font-size: clamp(1.35rem, 4vw, 2rem);
+}
+
+.stylist-sample > p {
+  margin: 0;
+}
+
+.stylist-sample-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.stylist-sample-grid figure {
+  margin: 0;
+}
+
+.stylist-sample-grid img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  background: #f3f5f7;
+  border-radius: 8px;
+}
+
+.stylist-sample-grid figcaption {
+  margin-top: 6px;
+  font-size: 0.875rem;
+}
+
+.stylist-sample-result figcaption {
+  font-weight: 700;
+}
+
+@media (max-width: 540px) {
+  .stylist-sample-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stylist-sample-result {
+    grid-column: 1 / -1;
+  }
+}
