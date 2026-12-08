@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Download, Share2 } from 'lucide-react';
+import { Check, Copy, Download, X } from 'lucide-react';
 
 import {
   SEASONS,
   TONES,
   TONE_MAP,
   isToneId,
+  readableText,
   resolveToneId,
   type Swatch,
   type ToneInfo
@@ -14,7 +15,6 @@ import { DrapeStudio } from './DrapeStudio';
 import { PersonalColorShareCard } from './PersonalColorShareCard';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import { personalColorText, type PersonalColorLocale } from '@/lib/personal-color-i18n';
-import { downloadBlob } from '@/lib/browser-download';
 
 type RawSwatch = { name?: string; hex?: string; use?: string; reason?: string };
 
@@ -76,8 +76,6 @@ export const toReport = (analysis: PersonalColorAnalysis) => {
     undertone: analysis.undertone,
     chroma: analysis.chroma,
     contrast: analysis.contrast,
-    hasAxes: [analysis.warmthScore, analysis.brightnessScore, analysis.saturationScore, analysis.contrastScore]
-      .every(value => typeof value === 'number' && Number.isFinite(value)),
     axes: {
       warmth: clamp(analysis.warmthScore),
       brightness: clamp(analysis.brightnessScore),
@@ -104,6 +102,62 @@ export const toReport = (analysis: PersonalColorAnalysis) => {
   };
 };
 
+const confidenceLabel = (value: string, locale?: PersonalColorLocale) => locale === 'ko'
+  ? ({ low: '낮음', medium: '보통', high: '높음' }[value] ?? value)
+  : ({ low: 'Low', medium: 'Medium', high: 'High' }[value] ?? value);
+
+const gradientOf = (swatches: Swatch[]) => `linear-gradient(135deg, ${swatches.slice(0, 3).map((item) => item.hex).join(', ')})`;
+
+function MatchRing({ value, locale }: { value: number; locale?: PersonalColorLocale }) {
+  const t = personalColorText(locale);
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="relative h-20 w-20 shrink-0 self-end sm:h-24 sm:w-24 sm:self-auto">
+      <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90">
+        <circle cx="40" cy="40" r={r} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="7" />
+        <circle cx="40" cy="40" r={r} fill="none" stroke="#0f172a" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(value / 100) * c} ${c}`} />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-xl font-black text-slate-900">{Math.round(value)}%</span>
+        <span className="text-[10px] font-semibold text-slate-600">{t.match}</span>
+      </div>
+    </div>
+  );
+}
+
+function SwatchTile({ swatch, onCopy, copied, avoid = false, locale }: { swatch: Swatch; onCopy: (hex: string) => void; copied: boolean; avoid?: boolean; locale?: PersonalColorLocale }) {
+  const t = personalColorText(locale);
+  return (
+    <button
+      type="button"
+      onClick={() => onCopy(swatch.hex)}
+      className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+      title={`${swatch.hex} ${t.copied}`}
+    >
+      <div className="relative flex h-20 items-end justify-end p-2" style={{ background: swatch.hex }}>
+        {avoid ? (
+          <span className="absolute left-2 top-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-rose-600">
+            <X className="h-3.5 w-3.5" />
+          </span>
+        ) : null}
+        <span
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold opacity-0 transition group-hover:opacity-100"
+          style={{ color: readableText(swatch.hex), background: 'rgba(0,0,0,0.12)' }}
+        >
+          {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+          {copied ? t.copied : 'HEX'}
+        </span>
+      </div>
+      <div className="p-2.5">
+        <p className="text-sm font-bold text-slate-900">{locale === 'ko' ? swatch.name : swatch.hex}</p>
+        <p className="font-mono text-[11px] text-slate-500">{swatch.hex}</p>
+        {swatch.note ? <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-600">{swatch.note}</p> : null}
+      </div>
+    </button>
+  );
+}
+
 function ToneMap({ current, runnerUp, locale }: { current: ToneInfo; runnerUp: ToneInfo | null; locale?: PersonalColorLocale }) {
   return (
     <div className="grid grid-cols-4 gap-2">
@@ -117,7 +171,7 @@ function ToneMap({ current, runnerUp, locale }: { current: ToneInfo; runnerUp: T
               <div
                 key={item.id}
                 className={`relative flex h-16 flex-col justify-end rounded-xl p-2 transition sm:h-20 ${isCurrent ? 'ring-4 ring-slate-900 ring-offset-2' : isRunner ? 'outline-2 outline-offset-2 outline-dashed outline-slate-500' : 'opacity-60'}`}
-                style={{ backgroundColor: item.best[0]?.hex }}
+                style={{ background: gradientOf(item.best) }}
               >
                 {isCurrent || isRunner ? (
                   <span className={`absolute right-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-black ${isCurrent ? 'bg-slate-900 text-white' : 'bg-white/90 text-slate-700'}`}>
@@ -184,40 +238,14 @@ function Dot({ swatch, label }: { swatch: Swatch; label: string }) {
   );
 }
 
-type Props = { analysis: PersonalColorAnalysis; photoUrl?: string; drapeBestPhotoUrl?: string; comparePhotoUrl?: string; sample?: boolean; locale?: PersonalColorLocale };
+type Props = { analysis: PersonalColorAnalysis; photoUrl?: string; comparePhotoUrl?: string; sample?: boolean; locale?: PersonalColorLocale };
 
-export function PersonalColorReport({ analysis, photoUrl, drapeBestPhotoUrl, comparePhotoUrl, sample = false, locale = 'en' }: Props) {
+export function PersonalColorReport({ analysis, photoUrl, comparePhotoUrl, sample = false, locale = 'en' }: Props) {
   const t = personalColorText(locale);
   const report = useMemo(() => toReport(analysis), [analysis]);
-  const [selectedHex, setSelectedHex] = useState('');
   const [copiedHex, setCopiedHex] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
-  const [pdfBusy, setPdfBusy] = useState(false);
-  const [pdfStatus, setPdfStatus] = useState('');
   const { tone } = report;
-
-  const exportPdf = async (share: boolean) => {
-    setPdfBusy(true);
-    setPdfStatus('');
-    try {
-      const { createPersonalColorPdf } = await import('@/lib/personal-color-pdf');
-      const file = await createPersonalColorPdf(report, locale, sample);
-      if (share && navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: locale === 'ko' ? '퍼스널컬러 리포트' : 'Personal color report' });
-          return;
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return;
-        }
-      }
-      downloadBlob(file, file.name);
-      if (share) setPdfStatus(locale === 'ko' ? '저장한 PDF를 원하는 앱에 첨부해 공유할 수 있어요.' : 'Attach the downloaded PDF in the app you want to share it with.');
-    } catch {
-      setPdfStatus(locale === 'ko' ? 'PDF를 준비하지 못했어요. 다시 시도해 주세요.' : 'Could not prepare the PDF. Please try again.');
-    } finally {
-      setPdfBusy(false);
-    }
-  };
 
   const copyHex = async (hex: string) => {
     try {
@@ -229,172 +257,160 @@ export function PersonalColorReport({ analysis, photoUrl, drapeBestPhotoUrl, com
     }
   };
 
-  const ko = locale === 'ko';
-  const palette = (colors: Swatch[]) => (
-    <div className="grid grid-cols-4 gap-x-2 gap-y-4 sm:grid-cols-8">
-      {colors.map(item => (
-        <div key={item.hex + item.name} className="min-w-0">
-          <button type="button" className="block w-full text-left text-xs font-semibold" aria-expanded={selectedHex === item.hex}
-            onClick={() => setSelectedHex(selectedHex === item.hex ? '' : item.hex)}>
-            <span className="mb-2 block aspect-[4/3] rounded-md border border-black/10" style={{ backgroundColor: item.hex }} />
-            {item.name}
-          </button>
-          {selectedHex === item.hex && <div className="mt-1 space-y-1 text-xs text-stone-600">
-            {item.note && <p>{item.note}</p>}
-            <button type="button" className="font-mono underline" onClick={() => void copyHex(item.hex)}>{copiedHex === item.hex ? t.copied : item.hex}</button>
-          </div>}
-        </div>
-      ))}
-    </div>
-  );
-  const topics = ko ? ['데일리', '캐주얼', '데이트', '격식 있는 자리'] : ['Everyday', 'Casual', 'Date', 'Formal'];
-  const roles = ko ? ['상의', '하의·아우터', '액세서리'] : ['Top', 'Bottoms or outerwear', 'Accessories'];
-  const hairColors = [report.hairBest, ...tone.hair].filter((item, index, list) => list.findIndex(other => other.hex === item.hex) === index);
-  const prepareHairPreview = (color: Swatch) => {
-    const mime = photoUrl?.match(/^data:(image\/(?:jpeg|png|webp));base64,/i)?.[1];
-    if (!mime) return;
-    const key = 'manytool-ai-image-draft-v1';
-    try {
-      if (sessionStorage.getItem(key)) return;
-      sessionStorage.setItem(key, JSON.stringify({
-        mode: 'hairstyle',
-        userInputs: { hairstyle: `Change hair color only to ${color.hex}; keep the cut.` },
-        imageDataUrl: photoUrl,
-        imageName: 'personal-color-portrait',
-        imageType: mime,
-        imageLastModified: Date.now()
-      }));
-    } catch {
-      // The tool still accepts a manual upload if session storage is unavailable.
-    }
-  };
-  const heading = (label: string) => <h4 className="mb-4 text-xl font-semibold tracking-tight sm:text-2xl">{label}</h4>;
-
   return (
-    <article className="min-w-0 divide-y divide-stone-200 text-stone-900">
-      <section className="grid items-center gap-5 pb-8 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)] sm:gap-10">
-        {photoUrl && <img src={photoUrl} alt={sample ? t.sample : ko ? '분석에 사용한 내 사진' : 'Portrait used for analysis'}
-          className="mx-auto aspect-[5/4] max-h-[380px] w-full rounded-lg object-cover object-center sm:aspect-[4/5]" />}
-        <div className="min-w-0">
-          <p className="mb-2 text-sm font-medium text-rose-800">{sample ? t.sample : ko ? '나의 퍼스널컬러' : 'Your personal color'}</p>
-          <h3 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">{ko ? tone.label : tone.english}</h3>
-          <p className="mt-3 text-base leading-relaxed text-stone-700">{ko ? tone.tagline : report.summary.split(/(?<=[.!?])\s+/)[0]}</p>
-          {report.keywords.length > 0 && <p className="mt-2 text-sm text-stone-600">{report.keywords.slice(0, 3).join(' · ')}</p>}
-          <div className="mt-5 flex h-7 overflow-hidden rounded-md" aria-label={t.palette}>
-            {report.best.map(item => <span key={item.hex + item.name} className="flex-1" style={{ backgroundColor: item.hex }} />)}
-          </div>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            {report.best.slice(0, 3).map(item => <div key={item.hex + item.name} className="min-w-0">
-              <div className="h-12 rounded-md border border-black/10" style={{ backgroundColor: item.hex }} />
-              <p className="mt-1 text-xs font-semibold">{item.name}</p>
-              {item.note && <p className="mt-1 text-xs text-stone-600">{item.note}</p>}
-            </div>)}
-          </div>
-        </div>
-      </section>
-
-      <section className="py-7">
-        {heading(ko ? '먼저 입어볼 추천 컬러' : 'Colors to try first')}
-        {palette(report.best)}
-      </section>
-
-      <DrapeStudio report={report} photoUrl={drapeBestPhotoUrl ?? photoUrl} comparePhotoUrl={comparePhotoUrl} locale={locale} />
-
-      <section className="py-7">
-        {heading(t.hairColor)}
-        <div className="grid gap-4 sm:grid-cols-3">
-          {hairColors.map(item => <div key={item.hex}>
-            <Dot swatch={item} label={item === report.hairBest ? t.recommended : t.alternative} />
-            {!sample && <a className="ml-14 mt-2 inline-block text-xs font-semibold text-rose-800 underline underline-offset-4"
-              href="/ai-image-generator/hairstyle/" onClick={() => prepareHairPreview(item)}>
-              {ko ? '이 색으로 헤어 미리보기' : 'Preview this hair color'}
-            </a>}
-          </div>)}
-        </div>
-        {report.hairAvoid && <p className="mt-4 text-sm text-stone-600">{t.avoidColor} · {report.hairAvoid}</p>}
-        {!sample && <p className="mt-4 text-xs text-stone-600">{ko ? '헤어 도구에서 사진과 색을 확인한 뒤 생성할 수 있어요. 이미지 생성 비용은 헤어 도구에서 확인해 주세요.' : 'Review the photo, shade and separate price in the AI hair tool before generating.'}</p>}
-      </section>
-
-      <details className="py-6">
-        <summary className="cursor-pointer text-xl font-semibold tracking-tight">{t.makeup}</summary>
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
-          <Dot swatch={report.lip} label={t.lip} />
-          <Dot swatch={report.blush} label={t.blush} />
-          <Dot swatch={report.eye} label={t.eyeMakeup} />
-        </div>
-        {report.base && <p className="mt-4 text-sm text-stone-600">{t.base} · {report.base}</p>}
-      </details>
-
-      <section className="py-7">
-        {heading(ko ? '옷장에 적용하는 컬러 조합' : 'Color combinations for your wardrobe')}
-        <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-          {[[0,3,5], [1,4,0], [2,0,6], [3,5,1]].map((group, index) => <div key={topics[index]}>
-            <h5 className="mb-2 text-sm font-semibold">{topics[index]}</h5>
-            <div className="grid grid-cols-3 gap-1">
-              {group.map((color, slot) => {
-                const item = report.best[color % report.best.length];
-                return <div key={color} className="min-w-0">
-                  <div className="h-11 rounded-sm border border-black/10" style={{ backgroundColor: item.hex }} />
-                  <p className="mt-1 text-xs text-stone-500">{roles[slot]}</p>
-                  <p className="break-words text-xs font-medium">{item.name}</p>
-                </div>;
-              })}
+    <div className="space-y-4">
+      <section className="relative overflow-hidden rounded-[28px] p-5 sm:p-6" style={{ background: gradientOf(report.best) }}>
+        <div className="absolute inset-0 bg-white/70 backdrop-blur-[2px]" />
+        <div className="relative flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap gap-2">
+              <span className="inline-flex items-center rounded-full bg-slate-900 px-3 py-1 text-xs font-bold text-white">
+                {sample ? t.sample : 'MY PERSONAL COLOR'}
+              </span>
+              {report.confidence ? (
+                <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-700">{t.confidence} {confidenceLabel(report.confidence, locale)}</span>
+              ) : null}
             </div>
-          </div>)}
+            <p className="mt-4 text-sm font-bold tracking-[0.2em] text-slate-600">{tone.english.toUpperCase()}</p>
+            <h3 className="mt-1 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">{locale === 'ko' ? tone.label : tone.english}</h3>
+            {report.runnerUp ? (
+              <p className="mt-1 text-sm font-semibold text-slate-600">{t.runnerUp} · {report.runnerUp.english}</p>
+            ) : null}
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-800">{report.summary}</p>
+            {report.keywords.length ? (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {report.keywords.map((keyword) => (
+                  <span key={keyword} className="rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-slate-700">#{keyword}</span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {report.matchPercent ? <MatchRing value={report.matchPercent} locale={locale} /> : null}
         </div>
-      </section>
-
-      <section className="py-7">
-        {heading(ko ? '얼굴 가까이 쓸 때 주의할 색' : 'Colors to use carefully near your face')}
-        <p className="mb-4 text-sm text-stone-600">{ko ? '좋아하는 색이라면 하의나 가방에 활용해 보세요.' : 'Try these on bottoms or a bag if you enjoy wearing them.'}</p>
-        {palette(report.avoid)}
-      </section>
-
-      {report.tips.length > 0 && <section className="py-7">
-        {heading(t.styling)}
-        <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-stone-700">{report.tips.map(item => <li key={item}>{item}</li>)}</ul>
-      </section>}
-
-      <details className="py-6">
-        <summary className="cursor-pointer text-xl font-semibold tracking-tight">{ko ? '전문가 상세 분석' : 'Detailed analysis'}</summary>
-        <p className="my-4 text-sm leading-relaxed text-stone-700">{report.summary}</p>
-        {report.runnerUp && <p className="mb-4 text-sm">{t.runnerUp} · {ko ? report.runnerUp.label : report.runnerUp.english}</p>}
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div><h5 className="mb-3 font-semibold">{t.toneMap}</h5><ToneMap current={tone} runnerUp={report.runnerUp} locale={locale} /></div>
-          {report.hasAxes && <div><h5 className="mb-3 font-semibold">{t.diagnosis}</h5><AxisBars axes={report.axes} locale={locale} /></div>}
+        <div className="relative mt-5 flex h-10 overflow-hidden rounded-2xl shadow-sm">
+          {report.best.map((item) => <span key={item.hex + item.name} className="flex-1" style={{ background: item.hex }} title={item.name} />)}
         </div>
-        <div className="my-5 flex flex-wrap gap-4">
-          {([[t.skin, report.features.skin], [t.hair, report.features.hair], [t.eye, report.features.eye]] as const).map(([label, hex]) => <div key={label} className="flex items-center gap-2 text-xs">
-            <span className="h-5 w-5 rounded-full border border-black/10" style={{ backgroundColor: hex }} />{label} <span className="font-mono">{hex}</span>
-          </div>)}
-        </div>
-        {(report.photoCheck || report.cautions.length > 0) && <div className="space-y-2 text-sm text-stone-700">
-          <h5 className="font-semibold text-stone-900">{ko ? '촬영 조건과 분석 한계' : 'Photo conditions and limitations'}</h5>
-          <p>{report.photoCheck?.lighting}</p>
-          <ul className="list-disc space-y-1 pl-5">{[...(report.photoCheck?.issues ?? []), ...report.cautions].map((item, index) => <li key={index}>{item}</li>)}</ul>
-        </div>}
-      </details>
-
-      <section className="py-7">
-        {heading(ko ? '결과 저장 및 공유' : 'Save and share')}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={pdfBusy} onClick={() => void exportPdf(false)}
-            className="inline-flex items-center gap-2 rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-            <Download className="h-4 w-4" />{ko ? 'PDF 다운로드' : 'Download PDF'}
+        <div className="relative mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShareOpen((prev) => !prev)}
+            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-700"
+          >
+            <Download className="h-4 w-4" />
+            {t.save}
           </button>
-          <button type="button" disabled={pdfBusy} onClick={() => void exportPdf(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
-            <Share2 className="h-4 w-4" />{ko ? 'PDF 공유' : 'Share PDF'}
-          </button>
-          <button type="button" onClick={() => setShareOpen(value => !value)}
-            className="rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-semibold">{t.save}</button>
-          <ShareLinkButton url={`/personal-color/result/${tone.id}`} title={ko ? tone.label : tone.english} label={t.share}
-            className="inline-flex items-center gap-2 rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-semibold" />
+          <ShareLinkButton
+            url={`/personal-color/result/${tone.id}`}
+            title={`내 퍼스널컬러는 ${tone.label}`}
+            text="나도 퍼스널컬러 진단해 보기"
+            label={t.share}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 transition hover:bg-slate-50"
+          />
+          {[report.undertone, report.chroma, report.contrast].filter(Boolean).map((term) => (
+            <span key={term} className="inline-flex items-center rounded-xl bg-white/90 px-3 py-2 text-xs font-bold text-slate-700">{term}</span>
+          ))}
         </div>
-        {pdfStatus && <p role="status" className="mt-2 text-sm text-stone-700">{pdfStatus}</p>}
-        {shareOpen && <div className="mt-5"><PersonalColorShareCard report={report} photoUrl={photoUrl} onClose={() => setShareOpen(false)} /></div>}
       </section>
-    </article>
+
+      {shareOpen ? <PersonalColorShareCard report={report} photoUrl={photoUrl} onClose={() => setShareOpen(false)} /> : null}
+
+      <DrapeStudio report={report} photoUrl={photoUrl} comparePhotoUrl={comparePhotoUrl} locale={locale} />
+
+      <section className="rounded-[24px] border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold tracking-[0.16em] text-emerald-600">BEST PALETTE</p>
+            <h4 className="mt-1 text-lg font-black text-slate-900">{t.palette}</h4>
+          </div>
+          <p className="text-xs text-slate-500">{t.paletteHint}</p>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {report.best.map((item) => (
+            <SwatchTile key={item.hex + item.name} swatch={item} onCopy={copyHex} copied={copiedHex === item.hex} locale={locale} />
+          ))}
+        </div>
+        <p className="mt-6 text-xs font-bold tracking-[0.16em] text-rose-600">AVOID</p>
+        <h4 className="mt-1 text-lg font-black text-slate-900">{t.avoid}</h4>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {report.avoid.map((item) => (
+            <SwatchTile key={item.hex + item.name} swatch={item} onCopy={copyHex} copied={copiedHex === item.hex} avoid locale={locale} />
+          ))}
+        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-[24px] border border-slate-200 bg-white p-5">
+          <p className="text-xs font-bold tracking-[0.16em] text-violet-600">12 TONE MAP</p>
+          <h4 className="mt-1 text-lg font-black text-slate-900">{t.toneMap}</h4>
+          <div className="mt-4">
+            <ToneMap current={tone} runnerUp={report.runnerUp} locale={locale} />
+          </div>
+        </section>
+
+        <section className="rounded-[24px] border border-slate-200 bg-white p-5">
+          <p className="text-xs font-bold tracking-[0.16em] text-amber-600">DIAGNOSIS</p>
+          <h4 className="mt-1 text-lg font-black text-slate-900">{t.diagnosis}</h4>
+          <div className="mt-4">
+            <AxisBars axes={report.axes} locale={locale} />
+          </div>
+          <div className="mt-5 grid grid-cols-3 gap-2">
+            {([[t.skin, report.features.skin], [t.hair, report.features.hair], [t.eye, report.features.eye]] as const).map(([label, hex]) => (
+              <div key={label} className="rounded-2xl border border-slate-100 bg-slate-50 p-2 text-center">
+                <span className="mx-auto block h-9 w-9 rounded-full border-2 border-white shadow" style={{ background: hex }} />
+                <p className="mt-1 text-xs font-bold text-slate-800">{label}</p>
+                <p className="font-mono text-[10px] text-slate-500">{hex}</p>
+              </div>
+            ))}
+          </div>
+          {report.photoCheck ? (
+            <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+              <strong className="text-slate-800">{t.photoConfidence} {Math.round(report.photoCheck.score ?? 0)}</strong>
+              {report.photoCheck.lighting ? ` · ${report.photoCheck.lighting}` : ''}
+              {report.photoCheck.issues?.length ? ` · ${report.photoCheck.issues.join(', ')}` : ''}
+            </p>
+          ) : null}
+        </section>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-[24px] border border-rose-100 bg-rose-50/60 p-5">
+          <p className="text-xs font-bold tracking-[0.16em] text-rose-600">MAKEUP</p>
+          <h4 className="mt-1 text-lg font-black text-slate-900">{t.makeup}</h4>
+          <div className="mt-4 space-y-4">
+            <Dot swatch={report.lip} label={t.lip} />
+            <Dot swatch={report.blush} label={t.blush} />
+            <Dot swatch={report.eye} label={t.eyeMakeup} />
+          </div>
+          {report.base ? <p className="mt-4 rounded-xl bg-white px-3 py-2 text-xs leading-5 text-slate-600"><strong className="text-slate-800">{t.base}</strong> · {report.base}</p> : null}
+        </section>
+        <section className="rounded-[24px] border border-violet-100 bg-violet-50/60 p-5">
+          <p className="text-xs font-bold tracking-[0.16em] text-violet-600">HAIR</p>
+          <h4 className="mt-1 text-lg font-black text-slate-900">{t.hairColor}</h4>
+          <div className="mt-4 space-y-4">
+            <Dot swatch={report.hairBest} label={t.recommended} />
+            <Dot swatch={tone.hair[1]} label={t.alternative} />
+          </div>
+          {report.hairAvoid ? <p className="mt-4 rounded-xl bg-white px-3 py-2 text-xs leading-5 text-slate-600"><strong className="text-slate-800">{t.avoidColor}</strong> · {report.hairAvoid}</p> : null}
+        </section>
+      </div>
+
+      {report.tips.length || report.cautions.length ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <section className="rounded-[24px] border border-slate-200 bg-white p-5">
+            <h4 className="text-sm font-black text-slate-900">{t.styling}</h4>
+            <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+              {report.tips.map((item) => <li key={item} className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />{item}</li>)}
+            </ul>
+          </section>
+          <section className="rounded-[24px] border border-slate-200 bg-white p-5">
+            <h4 className="text-sm font-black text-slate-900">{t.cautions}</h4>
+            <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+              {report.cautions.map((item) => <li key={item} className="flex gap-2"><span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />{item}</li>)}
+            </ul>
+          </section>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
