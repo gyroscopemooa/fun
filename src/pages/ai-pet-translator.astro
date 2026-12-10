@@ -84,7 +84,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
             <p id="pet-credit-status" class="mt-1 text-sm text-slate-600" role="status"></p>
             <p id="pet-credit-error" class="mt-2 text-sm text-red-700" role="alert" hidden></p>
             <button id="pet-credit-buy" type="button" class="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-              {locale === 'ko' ? '30일권 구매 · 10크레딧' : 'Buy 30-day pass · 10 credits'}
+              {locale === 'ko' ? '30일권 구매' : 'Buy 30-day pass'}
             </button>
           </div>
           <details id="pet-legacy-login" class="mt-4 rounded-[24px] border border-slate-200 bg-slate-50 p-4" open>
@@ -169,7 +169,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
             <ul class="mt-2 space-y-1.5">
               <li>{text.guide1}</li>
               <li>{text.guide2}</li>
-              <li>{text.guide3}</li>
+              <li>{text.usage1}</li>
             </ul>
           </div>
         </section>
@@ -353,8 +353,8 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
           dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul'
         }).format(new Date(creditPass.expiresAt));
         passStatus.textContent = creditPass
-          ? tr(`오늘 ${creditPass.remainingToday}/3회 남음 · ${expiration}까지`, `今天剩余 ${creditPass.remainingToday}/3 次 · 到期 ${expiration}`, `${creditPass.remainingToday}/3 left today · Ends ${expiration} KST`)
-          : tr('10크레딧으로 30일 동안 하루 3회 사용할 수 있어요.', '10 积分可使用 30 天，每天 3 次。', '10 credits for 30 days, up to 3 uses per day.');
+          ? tr(`오늘 ${creditPass.remainingToday}회 남음 · ${expiration}까지`, `今天剩余 ${creditPass.remainingToday} 次 · 到期 ${expiration}`, `${creditPass.remainingToday} left today · Ends ${expiration} KST`)
+          : tr('구매 화면에서 현재 크레딧 가격을 확인할 수 있어요.', '可在购买页面查看当前积分价格。', 'See the current credit price at checkout.');
       };
 
       const clearPaidOrder = () => {
