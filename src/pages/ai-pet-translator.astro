@@ -1,5 +1,4 @@
 ---
-import NicepayReviewOffer from '../components/NicepayReviewOffer.astro';
 import Layout from '../layouts/Layout.astro';
 import AdsterraBanner from '../components/ads/AdsterraBanner.astro';
 import Footer from '../components/Footer.astro';
@@ -8,7 +7,7 @@ import PetSampleShowcase from '../components/pet/PetSampleShowcase';
 import { detectLocale } from '../lib/i18n';
 import { petText } from '../lib/pet-i18n';
 
-const rawApiBase = import.meta.env.PUBLIC_NODE_API_BASE?.trim() || (import.meta.env.DEV ? 'http://127.0.0.1:8787' : 'https://api.manytool.net');
+const rawApiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? '').trim();
 const apiBase = rawApiBase.replace(/\/+$/, '');
 const locale = detectLocale(Astro.url.pathname);
 const text = petText(locale);
@@ -26,7 +25,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
         <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-violet-100">
           <div class="h-8 w-8 animate-spin rounded-full border-4 border-violet-200 border-t-violet-600"></div>
         </div>
-        <p id="pet-loading-overlay-title" class="mt-5 text-lg font-black text-slate-950">{locale === 'ko' ? 'AI가 결과를 만드는 중입니다' : 'AI is preparing your result'}</p>
+        <p id="pet-loading-overlay-title" role="status" data-ai-pending class="mt-5 text-lg font-black text-slate-950">{locale === 'ko' ? 'AI가 결과를 만드는 중입니다' : 'AI is preparing your result'}</p>
         <p id="pet-loading-overlay-message" class="mt-2 text-sm leading-6 text-slate-600">
           {locale === 'ko' ? '잠시만 기다려 주세요. 음성 분석과 결과 생성을 순서대로 처리하고 있습니다.' : 'Please wait while we analyze the audio and prepare the result.'}
         </p>
@@ -80,7 +79,18 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
             </div>
           </div>
 
-          <div class="mt-6 rounded-[24px] border border-slate-200 bg-slate-50 p-4">
+          <div id="pet-credit-pass" class="mt-6 hidden rounded-2xl border border-slate-200 p-4">
+            <p class="font-bold">{locale === 'ko' ? '펫 번역기 30일권' : '30-day Pet Translator pass'}</p>
+            <p id="pet-credit-status" class="mt-1 text-sm text-slate-600" role="status"></p>
+            <p id="pet-credit-error" class="mt-2 text-sm text-red-700" role="alert" hidden></p>
+            <button id="pet-credit-buy" type="button" class="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+              {locale === 'ko' ? '30일권 구매 · 10크레딧' : 'Buy 30-day pass · 10 credits'}
+            </button>
+          </div>
+          <details id="pet-legacy-login" class="mt-4 rounded-[24px] border border-slate-200 bg-slate-50 p-4" open>
+            <summary class="mb-3 cursor-pointer text-sm font-semibold text-slate-800">
+              {locale === 'ko' ? '기존 이메일 이용권' : 'Existing email pass'}
+            </summary>
             <div class="flex items-start justify-between gap-3">
               <div>
                 <p class="text-sm font-black text-slate-900">{text.login}</p>
@@ -92,7 +102,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
               <input id="pet-auth-email" type="email" inputmode="email" autocomplete="email" placeholder={text.email} class="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-100" />
               <button id="pet-auth-submit" type="button" class="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-black text-white transition hover:translate-y-[-1px] disabled:cursor-not-allowed disabled:opacity-60">{text.loginLink}</button>
             </div>
-          </div>
+          </details>
 
           <div class="mt-6 grid gap-3 sm:grid-cols-2">
             <label class="block">
@@ -116,38 +126,22 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
             </div>
           </div>
 
-          <div class="mt-5 rounded-[28px] bg-[linear-gradient(135deg,#fff1f2_0%,#eef2ff_100%)] p-5">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-sm font-black text-slate-900">{text.record}</p>
-                <p id="pet-recorder-status" class="mt-2 text-sm leading-6 text-slate-600">
-                  {text.recorderDesc}
-                </p>
-              </div>
-              <div id="pet-live-indicator" class="flex h-14 min-w-14 items-center justify-center rounded-full bg-white px-4 text-sm font-black text-rose-600 shadow-sm">
-                READY
-              </div>
-            </div>
-
-            <div class="mt-5 rounded-[24px] bg-white/90 p-4">
-              <div class="flex items-center justify-between gap-3">
-                <p class="text-xs font-black uppercase tracking-[0.18em] text-slate-400">Live Meter</p>
-                <span id="pet-recording-badge" class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{text.ready}</span>
-              </div>
-              <div class="mt-4 flex h-20 items-end gap-2">
-                <span class="pet-bar h-4 flex-1 rounded-full bg-rose-200"></span>
-                <span class="pet-bar h-8 flex-1 rounded-full bg-rose-200"></span>
-                <span class="pet-bar h-6 flex-1 rounded-full bg-rose-200"></span>
-                <span class="pet-bar h-10 flex-1 rounded-full bg-rose-200"></span>
-                <span class="pet-bar h-5 flex-1 rounded-full bg-rose-200"></span>
-                <span class="pet-bar h-7 flex-1 rounded-full bg-rose-200"></span>
-                <span class="pet-bar h-3 flex-1 rounded-full bg-rose-200"></span>
-                <span class="pet-bar h-9 flex-1 rounded-full bg-rose-200"></span>
+          <div class="mt-4 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
+            <div id="pet-waveform-panel" class="min-w-0">
+              <div class="overflow-hidden rounded-xl border border-slate-800 bg-[#13171f] text-white">
+                <div class="flex items-center justify-center gap-[2px] px-3 py-2.5" aria-hidden="true">
+                  {Array.from({ length: 48 }, () => <span class="pet-bar h-14 w-[3px] min-w-0 shrink origin-center scale-y-[0.08] rounded-full bg-indigo-200/80 motion-safe:transition-transform motion-safe:duration-100"></span>)}
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-3 py-2 text-xs">
+                  <span class="font-medium text-slate-300">{locale === 'ko' ? '마이크 입력' : 'Microphone input'}</span>
+                  <span id="pet-recording-badge" data-state="idle" class="rounded-full bg-white/10 px-2 py-0.5 text-slate-300 data-[state=live]:bg-red-400/20 data-[state=live]:text-red-200 data-[state=detected]:bg-emerald-400/20 data-[state=detected]:text-emerald-200 data-[state=quiet]:bg-amber-400/20 data-[state=quiet]:text-amber-200">{text.ready}</span>
+                </div>
               </div>
             </div>
+            <p id="pet-recorder-status" class="mt-2.5 text-xs leading-5 text-slate-600" role="status">{text.recorderDesc}</p>
 
             <div id="analyze-recorder-panel" class="mt-5">
-              <button id="pet-record-hold" type="button" class="flex min-h-[112px] w-full touch-none items-center justify-center rounded-[28px] bg-[linear-gradient(135deg,#e11d48_0%,#fb7185_100%)] px-6 py-6 text-center text-base font-black text-white shadow-[0_18px_40px_rgba(225,29,72,0.28)] transition active:scale-[0.98] sm:text-lg">
+              <button id="pet-record-hold" type="button" class="flex min-h-11 w-full touch-manipulation items-center justify-center rounded-xl border border-indigo-800 bg-indigo-700 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-indigo-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50">
                 {text.hold}
               </button>
               <p class="mt-3 text-center text-xs leading-6 text-slate-500">
@@ -293,9 +287,15 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       const authSubmitEl = document.getElementById('pet-auth-submit');
       const authLogoutEl = document.getElementById('pet-auth-logout');
       const authCopyEl = document.getElementById('pet-auth-copy');
+      const passSection = document.getElementById('pet-credit-pass');
+      const tr = (ko, zh, en) => locale === 'ko' ? ko : locale === 'zh' ? zh : en;
+      const passStatus = document.getElementById('pet-credit-status');
+      const passError = document.getElementById('pet-credit-error');
+      const passBuy = document.getElementById('pet-credit-buy');
+      const legacyLogin = document.getElementById('pet-legacy-login');
       const usageEl = document.getElementById('pet-usage');
       const recorderStatusEl = document.getElementById('pet-recorder-status');
-      const liveIndicatorEl = document.getElementById('pet-live-indicator');
+      const waveformPanelEl = document.getElementById('pet-waveform-panel');
       const recordingBadgeEl = document.getElementById('pet-recording-badge');
       const audioCardEl = document.getElementById('pet-audio-card');
       const audioEmptyEl = document.getElementById('pet-audio-empty');
@@ -314,7 +314,9 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       let meterTimer = null;
       let autoStopTimer = null;
       let isRecording = false;
-      let pressActivated = false;
+      let requestingMic = false;
+      let meterContext = null;
+      let nativeRecordingId = '';
       let apiReady = false;
       let tokenReady = false;
       let paymentMode = IS_LOCAL_HOST ? 'mock' : 'polar';
@@ -324,6 +326,10 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       let currentOrderId = '';
       let shouldAutoResumeAfterPayment = false;
       let subscriptionSession = null;
+      let creditPass = null;
+      let creditPassAvailable = false;
+      let passCheckout = null;
+      let petRequestRunning = false;
 
       const getStoredToken = () => {
         const params = new URLSearchParams(window.location.search);
@@ -336,7 +342,20 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
 
       const getStoredOrderId = () => window.localStorage.getItem(ORDER_STORAGE_KEY)?.trim() || '';
 
-      const hasPaidAccess = () => tokenReady || paymentMode !== 'polar' || Boolean(currentOrderId) || Boolean(subscriptionSession?.authenticated);
+      const hasPaidAccess = () => Boolean(creditPass) || tokenReady || (!creditPassAvailable && paymentMode !== 'polar') || Boolean(currentOrderId) || Boolean(subscriptionSession?.authenticated);
+
+      const syncCreditPass = () => {
+        passSection?.classList.toggle('hidden', !creditPassAvailable);
+        passBuy?.classList.toggle('hidden', Boolean(creditPass));
+        if (passBuy) passBuy.disabled = !serviceReady || Boolean(passCheckout);
+        if (!passStatus) return;
+        const expiration = creditPass && new Intl.DateTimeFormat(locale === 'ko' ? 'ko-KR' : 'en', {
+          dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul'
+        }).format(new Date(creditPass.expiresAt));
+        passStatus.textContent = creditPass
+          ? tr(`오늘 ${creditPass.remainingToday}/3회 남음 · ${expiration}까지`, `今天剩余 ${creditPass.remainingToday}/3 次 · 到期 ${expiration}`, `${creditPass.remainingToday}/3 left today · Ends ${expiration} KST`)
+          : tr('10크레딧으로 30일 동안 하루 3회 사용할 수 있어요.', '10 积分可使用 30 天，每天 3 次。', '10 credits for 30 days, up to 3 uses per day.');
+      };
 
       const clearPaidOrder = () => {
         currentOrderId = '';
@@ -367,9 +386,13 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
           const response = await fetch(`${API_BASE}/pet-access/status`, { credentials: 'include' });
           const payload = await response.json().catch(() => null);
           subscriptionSession = response.ok && payload?.authenticated ? payload : null;
+          creditPass = response.ok ? payload?.pass ?? null : null;
+          if (creditPass && currentOrderId) clearPaidOrder();
         } catch {
           subscriptionSession = null;
+          creditPass = null;
         }
+        syncCreditPass();
         syncSubscriptionUi();
       };
 
@@ -431,13 +454,13 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
         const blocked = !apiReady || !serviceReady || (paymentMode === 'polar' && !orderReady);
 
         if (!apiReady) {
-          setDiagnostic(true, 'API Missing', '현재 페이지에 PUBLIC_NODE_API_BASE가 연결되지 않았습니다. 프론트 배포 환경 변수 확인이 필요합니다.');
-          setStatus('API 서버 주소가 연결되지 않아 요청을 보낼 수 없습니다.');
+          setDiagnostic(true, '잠시 점검 중', '번역 기능을 준비하고 있어요. 잠시 후 다시 시도해 주세요.');
+          setStatus('지금은 번역을 요청할 수 없어요. 잠시 후 다시 시도해 주세요.');
         } else if (!serviceReady) {
-          setDiagnostic(true, 'API Not Ready', 'API 서버는 연결됐지만 펫 번역 기능이 준비되지 않았습니다. OPENAI 설정 또는 서버 상태를 확인해야 합니다.');
+          setDiagnostic(true, '잠시 점검 중', '번역 기능을 준비하고 있어요. 잠시 후 다시 시도해 주세요.');
           setStatus('펫 번역 API 준비 상태를 확인해 주세요.');
         } else if (paymentMode === 'polar' && !orderReady) {
-          setDiagnostic(true, 'Token Missing', '현재 토큰이 없어 요청을 보낼 수 없습니다. URL의 token 또는 petToken 파라미터, 또는 저장된 토큰이 필요합니다.');
+          setDiagnostic(true, '이용 상태 확인', '이용 상태를 확인하지 못했어요. 페이지를 새로고침해 주세요.');
           setStatus('사용 가능한 토큰을 먼저 연결해 주세요.');
         } else if (!hasPaidAccess()) {
           setDiagnostic(true, '', '결제를 완료하면 바로 사용할 수 있습니다.');
@@ -498,25 +521,62 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
         audioCardEl?.classList.add('opacity-50');
       };
 
-      const refreshMeter = (active) => {
+      const waveformLevels = meterBars.map(() => 0);
+      let heardInput = false;
+      let lastSampleAt = 0;
+      const refreshMeter = () => {
         meterBars.forEach((bar, index) => {
-          const height = active ? 20 + Math.round(Math.random() * 44) : 12 + ((index % 4) * 8);
-          bar.style.height = `${height}px`;
-          bar.classList.toggle('bg-rose-500', active);
-          bar.classList.toggle('bg-rose-200', !active);
+          bar.style.transform = "scaleY(" + (0.08 + waveformLevels[index] * 0.92) + ")";
         });
       };
 
-      const stopMeter = () => {
-        window.clearInterval(meterTimer);
-        meterTimer = null;
-        refreshMeter(false);
+      const updateRecordingBadge = (recording) => {
+        if (!recordingBadgeEl) return;
+        const state = recording ? (heardInput ? "detected" : "live") : recordedBlob ? (heardInput ? "detected" : "quiet") : "idle";
+        if (recordingBadgeEl.dataset.state !== state) recordingBadgeEl.dataset.state = state;
+        const label = recording ? (heardInput ? tr("입력 감지 중","检测到声音","Input detected") : tr("녹음 중","录音中","Recording"))
+          : recordedBlob ? (heardInput ? tr("녹음 완료","录音完成","Recorded") : tr("입력 약함","输入较弱","Weak input")) : uiText.ready;
+        if (recordingBadgeEl.textContent !== label) recordingBadgeEl.textContent = label;
       };
 
-      const startMeter = () => {
+      const addWaveformSample = (peak) => {
+        if (!Number.isFinite(peak)) return;
+        if (peak >= 0.025) heardInput = true;
+        waveformLevels.shift();
+        waveformLevels.push(Math.min(1, Math.max(0, peak) * 2.2));
+        refreshMeter();
+        updateRecordingBadge(true);
+      };
+
+      const stopMeter = () => {
+        cancelAnimationFrame(meterTimer);
+        meterTimer = null;
+        void meterContext?.close().catch(() => {});
+        meterContext = null;
+      };
+
+      const startMeter = (stream) => {
         stopMeter();
-        refreshMeter(true);
-        meterTimer = window.setInterval(() => refreshMeter(true), 180);
+        if (!window.AudioContext || !meterBars.length) return;
+        try {
+          meterContext = new AudioContext();
+          const analyser = meterContext.createAnalyser();
+          analyser.fftSize = 1024;
+          meterContext.createMediaStreamSource(stream).connect(analyser);
+          const samples = new Float32Array(analyser.fftSize);
+          const draw = (now) => {
+            if (now - lastSampleAt >= 70) {
+              analyser.getFloatTimeDomainData(samples);
+              let peak = 0;
+              for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+              addWaveformSample(peak);
+              lastSampleAt = now;
+            }
+            meterTimer = requestAnimationFrame(draw);
+          };
+          void meterContext.resume().catch(() => {});
+          meterTimer = requestAnimationFrame(draw);
+        } catch { stopMeter(); }
       };
 
       const stopStreamTracks = () => {
@@ -665,12 +725,29 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
             successUrl: currentUrl,
             returnUrl: currentUrl
           })
-        });
+        }, { creditsOnly: creditPassAvailable });
         const payload = await response.json().catch(() => null);
         if (!response.ok || !payload) {
           throw new Error(payload?.error || 'checkout failed');
         }
         return payload;
+      };
+
+      const buyCreditPass = () => {
+        if (creditPass) return Promise.resolve();
+        if (passCheckout) return passCheckout;
+        if (passBuy) passBuy.disabled = true;
+        passCheckout = (async () => {
+          const receipt = await requestPetCheckout();
+          if (!receipt?.paid) throw new Error('이용권 결제를 확인하지 못했어요.');
+          await loadSubscriptionStatus();
+          if (!creditPass) throw new Error('이용권을 불러오지 못했어요. 로그인 상태를 확인해 주세요.');
+          refreshAvailability();
+        })().finally(() => {
+          passCheckout = null;
+          if (passBuy) passBuy.disabled = false;
+        });
+        return passCheckout;
       };
 
       const verifyExistingOrder = async (orderId) => {
@@ -682,7 +759,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
             clearPaidOrder();
             return false;
           }
-          if (payload.status === 'paid' && payload.productType === 'ai_pet_translator' && (!payload.petTranslatorUsedAt || (window.manytoolLocalAiTesting && payload.localPetPolicy))) {
+          if (payload.status === 'paid' && payload.paymentMode !== 'credits' && payload.productType === 'ai_pet_translator' && !payload.petTranslatorUsedAt) {
             currentOrderId = orderId;
             window.localStorage.setItem(ORDER_STORAGE_KEY, orderId);
             return true;
@@ -730,12 +807,28 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
 
       const setMode = (nextMode) => {
         currentMode = nextMode === MODE_COMMAND ? MODE_COMMAND : MODE_ANALYZE;
+        if (currentMode === MODE_COMMAND && nativeRecordingId) {
+          window.ManytoolNative.postMessage(JSON.stringify({ id: nativeRecordingId, command: 'stopPetRecording', deliver: false }));
+          nativeRecordingId = '';
+          requestingMic = false;
+          setRecordingUi(false);
+          stopMeter();
+        }
+        if (currentMode === MODE_COMMAND && isRecording && recorder && recorder.state !== 'inactive') {
+          recorder.onstop = null;
+          recorder.stop();
+          clearAutoStop();
+          stopMeter();
+          stopStreamTracks();
+          setRecordingUi(false);
+        }
         modeButtons.forEach((button) => {
           const active = button.dataset.mode === currentMode;
           button.className = active
             ? 'pet-mode-btn rounded-[18px] bg-white px-4 py-3 text-sm font-black text-slate-900 shadow-sm'
             : 'pet-mode-btn rounded-[18px] px-4 py-3 text-sm font-black text-slate-500';
         });
+        waveformPanelEl?.classList.toggle('hidden', currentMode !== MODE_ANALYZE);
         analyzePanelEl?.classList.toggle('hidden', currentMode !== MODE_ANALYZE);
         commandPanelEl?.classList.toggle('hidden', currentMode !== MODE_COMMAND);
         resetAudioOutput();
@@ -753,25 +846,10 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       const setRecordingUi = (recording) => {
         isRecording = recording;
         if (recordHoldEl) {
-          recordHoldEl.textContent = recording ? (locale === 'ko' ? '손을 떼면 바로 분석' : 'Release to analyze') : uiText.hold;
+          recordHoldEl.textContent = recording ? (locale === 'ko' ? '녹음 끝내고 분석하기' : 'Stop and analyze') : uiText.hold;
           recordHoldEl.classList.toggle('scale-[0.98]', recording);
         }
-        if (recordingBadgeEl) {
-          recordingBadgeEl.textContent = recording ? (locale === 'ko' ? '녹음 중' : 'Recording') : recordedBlob ? (locale === 'ko' ? '녹음 완료' : 'Recorded') : uiText.ready;
-          recordingBadgeEl.className = recording
-            ? 'rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700'
-            : recordedBlob
-              ? 'rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700'
-              : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600';
-        }
-        if (liveIndicatorEl) {
-          liveIndicatorEl.textContent = recording ? 'REC' : recordedBlob ? 'DONE' : 'READY';
-          liveIndicatorEl.className = recording
-            ? 'flex h-14 min-w-14 items-center justify-center rounded-full bg-rose-100 px-4 text-sm font-black text-rose-700 shadow-sm'
-            : recordedBlob
-              ? 'flex h-14 min-w-14 items-center justify-center rounded-full bg-emerald-100 px-4 text-sm font-black text-emerald-700 shadow-sm'
-              : 'flex h-14 min-w-14 items-center justify-center rounded-full bg-white px-4 text-sm font-black text-rose-600 shadow-sm';
-        }
+        updateRecordingBadge(recording);
       };
 
       const finishRecording = async (shouldAutoSubmit = false) => {
@@ -795,8 +873,18 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       };
 
       const startRecordingNow = async () => {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          setRecorderStatus('이 브라우저는 마이크 녹음을 지원하지 않습니다.');
+        heardInput = false;
+        waveformLevels.fill(0);
+        refreshMeter();
+        if (!navigator.mediaDevices?.getUserMedia && window.ManytoolNative && location.hostname === '10.0.2.2') {
+          recordedBlob = null;
+          resetAudioOutput();
+          nativeRecordingId = 'pet-record-' + Date.now();
+          window.ManytoolNative.postMessage(JSON.stringify({ id: nativeRecordingId, command: 'startPetRecording' }));
+          return;
+        }
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+          setRecorderStatus('마이크를 사용할 수 없어요. 앱의 마이크 권한이나 HTTPS 접속을 확인해 주세요.');
           return;
         }
 
@@ -806,6 +894,10 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
 
         try {
           recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (currentMode !== MODE_ANALYZE) {
+            stopStreamTracks();
+            return;
+          }
           selectedRecordingMimeType = chooseRecordingMimeType();
           recorder = selectedRecordingMimeType
             ? new MediaRecorder(recordingStream, { mimeType: selectedRecordingMimeType })
@@ -819,7 +911,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
           recorder.start();
           setRecorderStatus('지금 바로 반려동물 소리를 들려 주세요.');
           setRecordingUi(true);
-          startMeter();
+          startMeter(recordingStream);
           clearAutoStop();
           autoStopTimer = window.setTimeout(() => {
             if (recorder && recorder.state !== 'inactive') {
@@ -834,6 +926,10 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       };
 
       const stopRecording = () => {
+        if (nativeRecordingId) {
+          window.ManytoolNative.postMessage(JSON.stringify({ id: nativeRecordingId, command: 'stopPetRecording' }));
+          return;
+        }
         if (!recorder || recorder.state === 'inactive') return;
         recorder.stop();
         setRecorderStatus('녹음을 정리하고 있습니다.');
@@ -856,48 +952,55 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
           const payload = await response.json().catch(() => null);
           if (!response.ok || !payload) throw new Error('config fetch failed');
           serviceReady = Boolean(payload?.readiness?.petTranslatorReady);
+          creditPassAvailable = Boolean(payload?.creditProducts?.ai_pet_translator);
+          if (creditPassAvailable && legacyLogin) legacyLogin.open = false;
+          syncCreditPass();
           paymentMode = payload?.paymentMode === 'polar' ? 'polar' : 'mock';
           orderReady = paymentMode === 'polar' ? Boolean(payload?.paymentProducts?.ai_pet_translator || payload?.creditProducts?.ai_pet_translator) : true;
         } catch {
           paymentMode = IS_LOCAL_HOST ? 'mock' : 'polar';
-          serviceReady = true;
-          orderReady = true;
+          serviceReady = false;
+          orderReady = false;
         }
 
         refreshAvailability();
       };
 
-      const callPetApi = async (body, loadingLabel) => {
+      const performPetRequest = async (body, loadingLabel) => {
         const token = getStoredToken();
         const sessionActive = Boolean(subscriptionSession?.authenticated);
         const animal = animalEl?.value || 'dog';
 
         if (!API_BASE) {
-          setStatus('PUBLIC_NODE_API_BASE 설정이 필요합니다.');
+          setStatus('지금은 번역을 요청할 수 없어요. 잠시 후 다시 시도해 주세요.');
           refreshAvailability();
           return null;
         }
-        if (!token && !currentOrderId && !sessionActive) {
+        if (!hasPaidAccess()) {
           try {
-            await persistDraftForCheckout();
-            const checkout = await requestPetCheckout();
-            if (!checkout?.paid) {
-              if (checkout?.checkoutUrl) {
-                window.location.href = checkout.checkoutUrl;
-                return null;
+            if (creditPassAvailable) {
+              await buyCreditPass();
+            } else {
+              await persistDraftForCheckout();
+              const checkout = await requestPetCheckout();
+              if (!checkout?.paid) {
+                if (checkout?.checkoutUrl) {
+                  window.location.href = checkout.checkoutUrl;
+                  return null;
+                }
+                throw new Error('checkout url is missing');
               }
-              throw new Error('checkout url is missing');
-            }
-            if (checkout?.orderId) {
-              const verified = await verifyExistingOrder(checkout.orderId);
-              if (!verified) throw new Error('paid order verification failed');
+              if (checkout?.orderId) {
+                const verified = await verifyExistingOrder(checkout.orderId);
+                if (!verified) throw new Error('paid order verification failed');
+              }
             }
           } catch (error) {
             setStatus(error instanceof Error ? error.message : '寃곗젣 ?쒖옉???ㅽ뙣?덉뒿?덈떎.');
             return null;
           }
         }
-        if (!token && !currentOrderId && !sessionActive) {
+        if (!creditPass && !token && !currentOrderId && !sessionActive) {
           setStatus('사용 가능한 토큰을 찾지 못했습니다. 결제 또는 발급 흐름을 먼저 연결해 주세요.');
           refreshAvailability();
           return null;
@@ -906,6 +1009,14 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
           setStatus('펫 번역 API 준비 상태를 먼저 확인해 주세요.');
           refreshAvailability();
           return null;
+        }
+
+        if (creditPass?.remainingToday === 0) {
+          await loadSubscriptionStatus();
+          if (creditPass?.remainingToday === 0) {
+            setStatus('오늘 이용 한도를 모두 사용했어요. 한국 시간 자정 이후에 다시 이용해 주세요.');
+            return null;
+          }
         }
 
         setLoading(true, loadingLabel);
@@ -953,6 +1064,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
           });
 
           const payload = await response.json().catch(() => null);
+          if (creditPass) await loadSubscriptionStatus();
           if (!response.ok || !payload) {
             throw new Error(payload?.error || '펫 번역 요청에 실패했습니다.');
           }
@@ -972,16 +1084,30 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
           }
           return payload;
         } catch (error) {
-          setStatus(error instanceof Error ? error.message : '펫 번역 요청에 실패했습니다.');
+          const message = error instanceof Error ? error.message : '';
+          const connectionFailed = error instanceof TypeError || /^(?:connection error\.?|failed to fetch)$/i.test(message);
+          setStatus(connectionFailed
+            ? tr('번역 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.', '无法连接翻译服务器，请稍后重试。', 'Could not connect to the translation service. Please try again shortly.')
+            : message || tr('펫 번역 요청에 실패했습니다.', '宠物翻译请求失败。', 'Pet translation failed.'));
           setUsage(null);
           resetAudioOutput();
-          if (String(error instanceof Error ? error.message : '').toLowerCase().includes('already been used')) {
+          if (message.toLowerCase().includes('already been used')) {
             clearPaidOrder();
           }
           return null;
         } finally {
           setLoading(false);
           refreshAvailability();
+        }
+      };
+
+      const callPetApi = async (body, loadingLabel) => {
+        if (petRequestRunning) return null;
+        petRequestRunning = true;
+        try {
+          return await performPetRequest(body, loadingLabel);
+        } finally {
+          petRequestRunning = false;
         }
       };
 
@@ -1009,28 +1135,12 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
         await callPetApi({ text: textValue }, '명령 생성 중...');
       };
 
-      const handleRecordPressStart = async (event) => {
-        event.preventDefault();
-        if (currentMode !== MODE_ANALYZE || isRecording || pressActivated || !apiReady || !serviceReady || (paymentMode === 'polar' && !orderReady)) return;
-        pressActivated = true;
-        await startRecordingNow();
-      };
-
-      const handleRecordPressEnd = (event) => {
-        event.preventDefault();
-        if (!pressActivated) return;
-        pressActivated = false;
-        if (isRecording) stopRecording();
-      };
-
-      const handleRecordButtonClick = async (event) => {
-        event.preventDefault();
-        if (currentMode !== MODE_ANALYZE || pressActivated || !apiReady || !serviceReady || (paymentMode === 'polar' && !orderReady)) return;
-        if (isRecording) {
-          stopRecording();
-          return;
-        }
-        await startRecordingNow();
+      const handleRecordButtonClick = async () => {
+        if (currentMode !== MODE_ANALYZE || requestingMic || !apiReady || !serviceReady || (paymentMode === 'polar' && !orderReady)) return;
+        if (isRecording) { stopRecording(); return; }
+        requestingMic = true;
+        try { await startRecordingNow(); }
+        finally { if (!nativeRecordingId) requestingMic = false; }
       };
 
       commandTextEl?.addEventListener('input', () => {
@@ -1051,17 +1161,46 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       authLogoutEl?.addEventListener('click', () => {
         void logoutSubscriptionSession();
       });
+      passBuy?.addEventListener('click', () => {
+        if (passError) passError.hidden = true;
+        void buyCreditPass().then(() => setStatus('30일권으로 번역을 시작할 수 있어요.'))
+          .catch(error => {
+            const message = error instanceof Error ? error.message : '이용권 구매에 실패했어요.';
+            if (passError) {
+              passError.textContent = message;
+              passError.hidden = false;
+            }
+          });
+      });
 
       modeButtons.forEach((button) => {
         button.addEventListener('click', () => setMode(button.dataset.mode));
       });
 
-      recordHoldEl?.addEventListener('pointerdown', handleRecordPressStart);
-      recordHoldEl?.addEventListener('pointerup', handleRecordPressEnd);
-      recordHoldEl?.addEventListener('pointercancel', handleRecordPressEnd);
       recordHoldEl?.addEventListener('click', handleRecordButtonClick);
-      recordHoldEl?.addEventListener('pointerleave', (event) => {
-        if (isRecording) handleRecordPressEnd(event);
+      window.ManytoolNative?.addEventListener('message', ({ data }) => {
+        let packet;
+        try { packet = JSON.parse(data); } catch { return; }
+        if (!nativeRecordingId || packet.id !== nativeRecordingId) return;
+        if (packet.event === 'started') {
+          requestingMic = false;
+          setRecordingUi(true);
+          setRecorderStatus('지금 바로 반려동물 소리를 들려 주세요.');
+        } else if (packet.event === 'level') {
+          addWaveformSample(Number(packet.value));
+        } else if (packet.event === 'done' || packet.event === 'error' || packet.ok === false) {
+          nativeRecordingId = '';
+          requestingMic = false;
+          stopMeter();
+          if (packet.event === 'done') {
+            recordedBlob = new Blob([Uint8Array.from(atob(packet.value), char => char.charCodeAt(0))], { type: 'audio/mp4' });
+            setRecorderStatus('녹음이 끝났습니다. 바로 분석을 시작합니다.');
+            void submitAnalyze();
+          } else {
+            setRecorderStatus('녹음할 수 없어요. 앱의 마이크 권한을 확인해 주세요.');
+          }
+          setRecordingUi(false);
+        }
       });
       commandSubmitEl?.addEventListener('click', () => {
         if (commandSubmitEl.disabled) {
@@ -1125,7 +1264,7 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       })();
 
       resetAudioOutput();
-      refreshMeter(false);
+      refreshMeter();
       setRecordingUi(false);
       syncSubscriptionUi();
       setMode(MODE_ANALYZE);
@@ -1133,7 +1272,6 @@ const meta = locale === 'ko' ? { title:'AI 펫 언어 분석기 | 강아지 고�
       loadConfig();
     </script>
     <AdsterraBanner placement="bottom" />
-  <NicepayReviewOffer product="pet" />
   </main>
   <Footer />
 </Layout>

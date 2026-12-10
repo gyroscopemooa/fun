@@ -15,15 +15,15 @@ public final class PlayCreditHttpBackend implements PlayCreditBilling.Backend {
     private final String webOrigin;
     private final SessionProvider sessions;
     public PlayCreditHttpBackend(String apiBase, String webOrigin, SessionProvider sessions) {
-        this.base=validatedOrigin(apiBase); this.webOrigin=validatedOrigin(webOrigin).toString(); this.sessions=sessions;
+        this.base=validatedOrigin(apiBase, 8787); this.webOrigin=validatedOrigin(webOrigin, 4310).toString(); this.sessions=sessions;
     }
-    private static URI validatedOrigin(String raw) {
+    private static URI validatedOrigin(String raw, int localPort) {
         URI uri=URI.create(raw);
         boolean https="https".equals(uri.getScheme()) && (uri.getPort()==-1 || uri.getPort()==443);
         // The emulator reaches the locally running API through this fixed, loopback-only
         // address. Production variants can never take this branch.
         boolean localDebug=AppFeatures.ALLOW_LOCAL_CREDIT_API && "http".equals(uri.getScheme()) &&
-            "10.0.2.2".equals(uri.getHost()) && uri.getPort()==8787;
+            "10.0.2.2".equals(uri.getHost()) && uri.getPort()==localPort;
         if((!https && !localDebug) || uri.getHost()==null || uri.getRawUserInfo()!=null ||
             uri.getRawQuery()!=null || uri.getRawFragment()!=null ||
             !(uri.getRawPath().isEmpty() || uri.getRawPath().equals("/"))) throw new IllegalArgumentException("HTTPS origin required");
@@ -61,12 +61,13 @@ public final class PlayCreditHttpBackend implements PlayCreditBilling.Backend {
             JSONObject p=list.getJSONObject(i); String id=p.getString("productId");
             if(products.put(id,p.getInt("credits"))!=null) throw new IOException("Duplicate product");
         }
-        return new PlayCreditBilling.Catalog(result.optBoolean("enabled",false), result.optBoolean("recoveryAvailable",false), result.optString("accountBinding",""), products);
+        Long balance = result.isNull("balance") ? null : result.getLong("balance");
+        return new PlayCreditBilling.Catalog(result.optBoolean("enabled",false), result.optBoolean("recoveryAvailable",false), result.optString("accountBinding",""), products,balance,result.optBoolean("testOnly",false));
     }
     @Override public PlayCreditBilling.Receipt verify(String productId,String token) throws Exception {
         JSONObject result=request("/credits/play/verify",new JSONObject().put("productId",productId).put("purchaseToken",token));
         long balance=result.getLong("balance");
-        if(balance<0 || !result.has("consumptionPending")) throw new IOException("Invalid receipt");
+        if(!result.has("consumptionPending")) throw new IOException("Invalid receipt");
         return new PlayCreditBilling.Receipt(balance,result.getBoolean("consumptionPending"));
     }
 }

@@ -35,6 +35,8 @@ type Locale = 'ko' | 'en' | 'ja';
 type DetailPageOrder = {
   id: string;
   status: string;
+  paymentMode?: string;
+  creditAmount?: number;
   checkoutUrl: string | null;
   detailPageGenerationStatus?: string | null;
   detailPageGenerationError?: string | null;
@@ -169,9 +171,10 @@ export default function ProductDetailStudioResult({ locale = 'ko' }: ProductDeta
     void (async () => {
       setIsLoading(true);
       try {
-        const orderResponse = await fetch(`${API_BASE}/order/${orderId}`);
+        const orderResponse = await fetch(`${API_BASE}/order/${orderId}`, { credentials: 'include' });
         if (!orderResponse.ok) {
-          throw new Error(`order lookup failed: ${orderResponse.status}`);
+          const payload = await orderResponse.json().catch(() => null);
+          throw new Error(payload?.error || `order lookup failed: ${orderResponse.status}`);
         }
         const nextOrder = await orderResponse.json() as DetailPageOrder;
         if (cancelled) return;
@@ -189,6 +192,7 @@ export default function ProductDetailStudioResult({ locale = 'ko' }: ProductDeta
 
         const generateResponse = await fetch(`${API_BASE}/order/${orderId}/detail-page`, {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' }
         });
         const payload = await generateResponse.json();
@@ -357,7 +361,9 @@ export default function ProductDetailStudioResult({ locale = 'ko' }: ProductDeta
         <p className="mt-3 text-sm leading-6 text-slate-600"><span data-ai-generation-active={isLoading ? "" : undefined}>{statusMessage}</span></p>
         <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-600">
           <span className="rounded-full bg-slate-100 px-3 py-1">{ui.status}: {order?.status ?? 'loading'}</span>
-          {order?.detailPageRequest?.pricing?.total_price ? (
+          {order?.paymentMode === 'credits' ? (
+            <span>{ui.paidAmount}: {order.creditAmount}{locale === 'ko' ? '크레딧' : ' credits'}</span>
+          ) : order?.detailPageRequest?.pricing?.total_price ? (
             <span className="rounded-full bg-slate-100 px-3 py-1">
               {ui.paidAmount}: {formatDetailPagePrice(Number(order.detailPageRequest.pricing.total_price), order.detailPageRequest.pricing.currency)} ({formatApproxKrw(Number(order.detailPageRequest.pricing.total_price))})
             </span>
@@ -398,7 +404,8 @@ export default function ProductDetailStudioResult({ locale = 'ko' }: ProductDeta
       {isLoading ? (
         <div className="mt-6 rounded-[1.7rem] border border-slate-200 bg-white p-8 text-center text-slate-600 shadow-sm">
           <LoaderCircle className="mx-auto h-5 w-5 animate-spin" />
-          <p className="mt-3 text-sm">{ui.preparing}</p>
+          <p role="status" className="mt-3 text-sm">{ui.preparing}</p>
+          <span className="ai-progress-track mx-auto mt-4 text-indigo-600" aria-hidden="true" />
         </div>
       ) : null}
 

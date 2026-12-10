@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import FileUpload from '../FileUpload';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import DetailPageThemeSelect from './DetailPageThemeSelect';
 import { motion } from 'framer-motion';
 import { useForm } from 'react-hook-form';
@@ -8,6 +9,8 @@ import {
   Download,
   ImagePlus,
   LoaderCircle,
+  Minus,
+  Plus,
   RotateCcw,
   ScanSearch,
   Store,
@@ -15,7 +18,6 @@ import {
   X
 } from 'lucide-react';
 import { toast } from 'sonner';
-import {AI_PRODUCTS} from '../../../shared/ai-products.js';
 
 import { Button } from '@/components/ui/button';
 import ProductDetailSamples from '@/components/home/ProductDetailSamples';
@@ -24,7 +26,6 @@ import { exportCanvasSlices, renderNodeToCanvas } from '@/lib/detail-page-export
 import {
   DETAIL_PAGE_MAX_COUNT,
   DETAIL_PAGE_MIN_COUNT,
-  DETAIL_PAGE_TIER_OPTIONS,
   buildDetailPagePricing,
   buildDraftPreviewResult,
   buildPlainCopyText,
@@ -32,6 +33,7 @@ import {
   classifyImages,
   detailPageTestScenarios,
   ensureResultIntegrity,
+  formatDetailPagePrice,
   getDetailPageTier,
   normalizeDetailPageCount,
   starterPrompts,
@@ -58,6 +60,16 @@ type StudioState = {
   setIsGenerating: (value: boolean) => void;
 };
 
+type PaymentMode = 'mock' | 'polar';
+const CREDIT_PAGE_COUNTS = [5, 7, 10, 15, 20];
+
+type PaymentProducts = {
+  detail_page: boolean;
+  detail_page_tiers?: Partial<Record<number, boolean>>;
+  legacyTiers?: Partial<Record<number, boolean>>;
+  creditTiers?: Partial<Record<number, number>>;
+};
+
 const useStudioStore = create<StudioState>((set) => ({
   theme: 'premium',
   result: null,
@@ -74,7 +86,7 @@ const useStudioStore = create<StudioState>((set) => ({
 const MAX_IMAGES = 30;
 const RAW_API_BASE = import.meta.env.PUBLIC_NODE_API_BASE?.trim() ?? '';
 const DEV_API_BASE = 'http://127.0.0.1:8787';
-const API_BASE = (RAW_API_BASE || (import.meta.env.DEV ? DEV_API_BASE : 'https://api.manytool.net')).replace(/\/+$/, '');
+const API_BASE = (RAW_API_BASE || (import.meta.env.DEV ? DEV_API_BASE : '')).replace(/\/+$/, '');
 const EXPORT_WIDTH = 860;
 const SHOW_DEBUG_SCENARIOS = import.meta.env.DEV || import.meta.env.PUBLIC_DETAIL_PAGE_DEBUG === 'true';
 const DETAIL_PAGE_REQUEST_PATH = '/commerce/detail-page/generate';
@@ -85,7 +97,7 @@ const DETAIL_PAGE_DRAFT_KEY = 'manytool.detailPageDraft';
 const UI_COPY = {
   ko: {
     invalidApiResponse: '생성 서버 응답을 처리할 수 없습니다. 잠시 후 다시 시도해주세요.',
-    missingApiBase: 'API 서버 주소가 설정되지 않았습니다. 배포 환경변수를 확인해주세요.',
+    missingApiBase: '지금은 상세페이지를 만들 수 없어요. 잠시 후 다시 시도해 주세요.',
     unreachableApi: '생성 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.',
     invalidProductionApiBase: '프로덕션 API 주소가 잘못 설정되었습니다. PUBLIC_NODE_API_BASE를 https://api.manytool.net 으로 설정해주세요.',
     sample: {
@@ -136,7 +148,7 @@ const UI_COPY = {
     perPageApprox: '장당',
     estimated: '예상 금액',
     usdNotice: '실제 결제는 USD 기준',
-    payAndGenerate: 'Pay and Generate',
+    payAndGenerate: '결제하고 상세페이지 만들기',
     clearInputs: '입력값 비우기',
     copyTextButton: 'Copy Text',
     termsNoticePrefix: '결제를 진행하면',
@@ -429,15 +441,22 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
   const [isExportingFile, setIsExportingFile] = useState<'png' | 'jpg' | 'pdf' | null>(null);
   const [isStartingCheckout, setIsStartingCheckout] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [isHydrated, setIsHydrated] = useState(false);
-  const [isPreparingImages, setIsPreparingImages] = useState(false);
-  useEffect(() => setIsHydrated(true), []);
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('mock');
+  const [paymentProducts, setPaymentProducts] = useState<PaymentProducts>({ detail_page: false });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const zoomRootRef = useRef<HTMLDivElement | null>(null);
   const exportRef = useRef<HTMLDivElement | null>(null);
   const values = watch();
   const normalizedPageCount = normalizeDetailPageCount(values.pageCount);
+  const pageTierIndex = CREDIT_PAGE_COUNTS.indexOf(normalizedPageCount);
+  const selectPageCount = (pageCount: number) => setValue('pageCount', pageCount, {
+    shouldDirty: true, shouldTouch: true, shouldValidate: true
+  });
   const pricingSummary = buildDetailPagePricing(normalizedPageCount);
+  const creditPrice = paymentProducts.creditTiers?.[normalizedPageCount];
+  const creditLabel = creditPrice ? (locale === 'ko' ? `${creditPrice}크레딧` : `${creditPrice} credits`) : '';
+  const creditWalletRequired = paymentMode === 'mock' || (typeof navigator !== 'undefined' && /ManytoolAndroid/i.test(navigator.userAgent));
+  const creditsOnly = creditWalletRequired || !paymentProducts.legacyTiers?.[normalizedPageCount];
   const activeTier = getDetailPageTier(normalizedPageCount);
   const activeTheme = useMemo(() => themes.find((item) => item.key === theme) ?? themes[0], [theme]);
   const previewResult = useMemo(
@@ -512,12 +531,40 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
     }
   }, [setTheme, setValue]);
 
+  useEffect(() => {
+    if (!API_BASE || hasInvalidProductionApiBase) return;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const response = await fetch(`${API_BASE}/config`);
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (cancelled) return;
+        setPaymentMode(payload?.paymentMode === 'polar' ? 'polar' : 'mock');
+        setPaymentProducts({
+          detail_page: Boolean(payload?.paymentProducts?.detail_page || CREDIT_PAGE_COUNTS.some(count => payload?.creditProducts?.[`detail_page_${count}`])),
+          detail_page_tiers: Object.fromEntries(CREDIT_PAGE_COUNTS.map(count => [count, Boolean(payload?.paymentProducts?.detail_page_tiers?.[count] || payload?.creditProducts?.[`detail_page_${count}`])])),
+          legacyTiers: payload?.paymentProducts?.detail_page_tiers,
+          creditTiers: Object.fromEntries(CREDIT_PAGE_COUNTS.map(count => [count, payload?.creditProducts?.[`detail_page_${count}`]?.credits]))
+        });
+      } catch {
+        if (cancelled) return;
+        setPaymentMode('mock');
+        setPaymentProducts({ detail_page: false });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasInvalidProductionApiBase]);
+
   const applyImageFiles = async (files: File[]) => {
     const nextFiles = files.filter((file) => file.type.startsWith('image/')).slice(0, MAX_IMAGES);
     if (!nextFiles.length) return;
 
     const previous = images;
-    setIsPreparingImages(true);
     try {
       const loadedImages = await loadImages(nextFiles);
       setImages(loadedImages);
@@ -530,16 +577,6 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
       previous.forEach((image) => URL.revokeObjectURL(image.url));
       setImages([]);
       toast.error(error instanceof Error ? error.message : ui.uploadFail);
-    } finally {
-      setIsPreparingImages(false);
-    }
-  };
-
-  const onImagesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
-    try {
-      await applyImageFiles(Array.from(event.target.files ?? []));
-    } finally {
-      event.target.value = '';
     }
   };
 
@@ -715,7 +752,9 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
   };
 
   const onStartCheckout = handleSubmit(async (formValues) => {
+    setApiError('');
     if (!images.length) {
+      setApiError(ui.uploadAtLeastOne);
       toast.error(ui.uploadAtLeastOne);
       return;
     }
@@ -732,19 +771,19 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
       return;
     }
 
+    if (!paymentProducts.detail_page) {
+      setApiError(ui.paymentProductMissing);
+      toast.error(ui.paymentProductMissing);
+      return;
+    }
+
     setIsStartingCheckout(true);
     try {
       const pageCount = normalizeDetailPageCount(formValues.pageCount);
-      const configResponse = await fetch(`${API_BASE}/config`, { signal: AbortSignal.timeout(15000) });
-      if (!configResponse.ok) throw new Error(ui.paymentProductMissing);
-      const config = await configResponse.json();
-      const creditReady = Boolean(config.creditProducts?.[`detail_page_${pageCount}`]);
-      if (config.paymentMode === 'polar' &&
-          !config.paymentProducts?.detail_page_tiers?.[pageCount] && !creditReady) {
+      const useCreditsOnly = creditWalletRequired || !paymentProducts.legacyTiers?.[pageCount];
+      const tierEnabled = paymentProducts.detail_page_tiers?.[pageCount];
+      if ((useCreditsOnly && !paymentProducts.creditTiers?.[pageCount]) || tierEnabled === false) {
         throw new Error(ui.tierNotReady(pageCount));
-      }
-      if (config.paymentMode !== 'polar' && !creditReady && !window.manytoolLocalAiTesting) {
-        throw new Error(ui.paymentProductMissing);
       }
       const pricing = buildDetailPagePricing(pageCount);
       saveDetailPageDraft({
@@ -759,7 +798,9 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
       const pendingResultUrl = buildDetailPageResultUrl('pending');
       const redirectBaseUrl = pendingResultUrl.replace('orderId=pending', 'orderId=');
       console.info('[ProductDetailStudio] checkout request URL:', requestUrl);
-      const response = await fetch(requestUrl, {
+      const checkout = window.manytoolCreditCheckout;
+      if (!checkout) throw new Error(ui.paymentProductMissing);
+      const response = await checkout(requestUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -780,7 +821,7 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
             images: images.map((image) => image.dataUrl)
           }
         })
-      });
+      }, { creditsOnly: useCreditsOnly });
       console.info('[ProductDetailStudio] checkout response status:', response.status);
       const rawBody = await response.text();
       const payload = rawBody ? JSON.parse(rawBody) : null;
@@ -804,7 +845,10 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
 
       throw new Error('checkout url is missing');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'failed to start checkout');
+      const message = error instanceof Error ? error.message : ui.paymentProductMissing;
+      if (message === '결제를 취소했습니다.') return;
+      setApiError(message);
+      toast.error(message);
     } finally {
       setIsStartingCheckout(false);
     }
@@ -1046,43 +1090,29 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
                 <span className="font-semibold">{ui.audience}</span>
                 <input {...register('audience')} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 outline-none transition focus:border-slate-400" />
               </label>
-              <div className="min-w-0 space-y-2 text-sm sm:col-span-2">
-                <span className="font-semibold">{ui.pageCount}</span>
-                <input data-ai-page-count type="hidden" {...register('pageCount', { valueAsNumber: true })} value={normalizedPageCount} />
-                <div className="grid grid-cols-5 gap-1.5 rounded-2xl bg-slate-100 p-1">
-                  {DETAIL_PAGE_TIER_OPTIONS.map((option) => {
-                    const selected = normalizedPageCount === option.pageCount;
-                    return (
-                      <button
-                        key={option.pageCount}
-                        type="button"
-                        onClick={() => setValue('pageCount', option.pageCount, {
-                          shouldDirty: true,
-                          shouldTouch: true,
-                          shouldValidate: true
-                        })}
-                        aria-pressed={selected}
-                        className={cn(
-                          'rounded-xl px-1 py-2 text-center text-sm font-bold transition',
-                          selected
-                            ? 'bg-slate-900 text-white shadow-sm'
-                            : 'text-slate-600 hover:bg-white hover:text-slate-900'
-                        )}
-                      >
-                        {option.pageCount}{locale === 'ko' ? '장' : locale === 'ja' ? 'ページ' : locale === 'zh' ? '页' : ' pages'}
-                      </button>
-                    );
-                  })}
+              <div className="min-w-0 rounded-xl border border-slate-200 p-3 text-sm sm:col-span-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900">{ui.pageCount}</p>
+                    {creditLabel && <p className="mt-0.5 text-xs font-medium text-slate-600">{creditLabel}</p>}
+                  </div>
+                  <input type="hidden" {...register('pageCount', { valueAsNumber: true })} value={normalizedPageCount} />
+                  <div role="group" aria-label={ui.pageCount} className="grid shrink-0 grid-cols-[2.75rem_2.25rem_2.75rem] items-stretch overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                    <button type="button" aria-label={`${ui.pageCount} −`} disabled={pageTierIndex <= 0}
+                      onClick={() => selectPageCount(CREDIT_PAGE_COUNTS[pageTierIndex - 1])}
+                      className="grid h-11 place-items-center border-r border-slate-200 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-sky-600 disabled:text-slate-300">
+                      <Minus className="size-4" aria-hidden="true" />
+                    </button>
+                    <output aria-live="polite" className="grid place-items-center font-semibold tabular-nums text-slate-900">{normalizedPageCount}</output>
+                    <button type="button" aria-label={`${ui.pageCount} +`} disabled={pageTierIndex >= CREDIT_PAGE_COUNTS.length - 1}
+                      onClick={() => selectPageCount(CREDIT_PAGE_COUNTS[pageTierIndex + 1])}
+                      className="grid h-11 place-items-center border-l border-slate-200 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-sky-600 disabled:text-slate-300">
+                      <Plus className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-                <p className="text-xs text-slate-500">{ui.tierHint}</p>
+                <p className="mt-2 text-xs leading-5 text-slate-600">{locale === 'ko' ? activeTier.summary : ui.tierHint}</p>
               </div>
-            </div>
-
-            <div className="mt-4 rounded-[1.4rem] border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-400">{ui.selectedTier}</p>
-              <h3 className="mt-1 text-base font-black text-slate-950">{activeTier.pageCount}{locale === 'ko' ? '장' : locale === 'ja' ? 'ページ' : locale === 'zh' ? '页' : ' pages'}{locale === 'ko' ? ` · ${activeTier.name}` : ''}</h3>
-              {locale === 'ko' ? <p className="mt-2 text-sm leading-6 text-slate-600">{activeTier.summary}</p> : null}
-              <p className="mt-2 text-xs leading-5 text-slate-400">{ui.selectedTierHint}</p>
             </div>
 
             <div className="mt-4">
@@ -1134,7 +1164,8 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
                   {ui.chooseImages}
                 </Button>
               </div>
-              <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { void onImagesSelected(event); }} />
+              <FileUpload inputRef={fileInputRef} label={ui.chooseImages} locale={locale} accept="image/*" multiple showFiles={false}
+                onFiles={files => { void applyImageFiles(files); }} />
               <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-5">
                 {images.length > 0 ? images.map((image, index) => (
                   <div key={image.id} className="group relative aspect-square overflow-hidden rounded-xl bg-slate-200">
@@ -1162,40 +1193,25 @@ export default function ProductDetailStudio({ locale = 'ko' }: ProductDetailStud
             </div>
 
             {apiError ? (
-              <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+              <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                 {apiError}
               </div>
             ) : null}
 
-            <div className="hidden mt-5 items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-              <div>
-                <p className="font-semibold text-slate-900">{ui.selectedPages}: {pricingSummary.page_count}{locale === 'ko' ? '장' : locale === 'zh' ? '页' : ' pages'}</p>
-                {locale === 'ko' ? <p className="text-xs text-slate-500">장당 약 {Math.round(pricingSummary.unit_price * 1450).toLocaleString('ko-KR')}원</p> : null}
-              </div>
-              <div className="text-right">
-                <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Estimated</p>
-                <p className="font-semibold text-slate-900">{AI_PRODUCTS[`detail_page_${normalizedPageCount}`].amount.toLocaleString('ko-KR')}원</p>
-              </div>
-            </div>
-
-            <div className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 sm:grid-cols-2">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
               <div className="min-w-0">
                 <p className="font-semibold text-slate-900">{ui.selectedPages}: {pricingSummary.page_count}{locale === 'ko' ? '장' : locale === 'zh' ? '页' : ' pages'}</p>
-                <p className="text-xs text-slate-500">업로드 사진을 활용한 구성·카피 · 추가 AI 이미지 생성 별도</p>
               </div>
               <div className="min-w-0 sm:text-right">
-                <p className="text-xs uppercase tracking-[0.18em] text-slate-400">{ui.estimated}</p>
-                <p className="text-lg font-black text-slate-900">{AI_PRODUCTS[`detail_page_${normalizedPageCount}`].amount.toLocaleString('ko-KR')}원</p>
-                <p className="text-xs text-slate-400">최종 결제 금액은 결제 화면에서 확인할 수 있습니다.</p>
+                {creditLabel && <p className="font-bold text-slate-900">{creditLabel}</p>}
+                {!creditsOnly && <p className={creditLabel ? 'text-xs text-slate-500' : 'font-bold text-slate-900'}>{formatDetailPagePrice(pricingSummary.total_price, pricingSummary.currency)} · {ui.usdNotice}</p>}
               </div>
             </div>
 
-            <Button type={images.length ? 'submit' : 'button'} disabled={!isHydrated || isPreparingImages || isStartingCheckout}
-              onClick={images.length ? undefined : () => fileInputRef.current?.click()}
-              className="mt-5 h-12 w-full rounded-2xl text-base font-bold">
+            <Button type="submit" disabled={isStartingCheckout} className="mt-3 h-10 w-full rounded-xl text-sm font-bold">
               <span hidden data-ai-generation-active={isGenerating ? "" : undefined} />
               {isStartingCheckout ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Store className="h-4 w-4" />}
-              {images.length ? ui.payAndGenerate : locale === 'ko' ? '상품 사진 선택하기' : 'Choose product photos'}
+              {ui.payAndGenerate}{creditLabel && creditsOnly ? ` · ${creditLabel}` : ''}
             </Button>
 
             <p className="mt-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs leading-5 text-slate-600">

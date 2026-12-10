@@ -35,6 +35,18 @@ public final class NavigationPolicy {
                 || path.contains("/nicepay") || path.contains("/credit-review");
         } catch (RuntimeException e) { return true; }
     }
+    public static boolean isToolCreditRequest(String value, String method) {
+        if (!"POST".equals(method) && !"OPTIONS".equals(method)) return false;
+        try {
+            URI url = URI.create(value);
+            URI origin = URI.create(CreditServer.ORIGIN);
+            if (!origin.getScheme().equals(url.getScheme()) || !origin.getHost().equals(url.getHost())
+                || origin.getPort() != url.getPort() || url.getRawUserInfo() != null
+                || url.getRawQuery() != null || url.getRawFragment() != null) return false;
+            return Arrays.asList("/credits/quote", "/credits/purchase", "/credits/cancel", "/credits/id-photo/select")
+                .contains(url.getRawPath());
+        } catch (RuntimeException e) { return false; }
+    }
     public static boolean isExternalPage(String value) {
         try {
             URI u = URI.create(value);

@@ -2,17 +2,22 @@ plugins { id 'com.android.application' }
 
 def uploadSigning = new Properties()
 def uploadSigningFile = rootProject.file('signing.properties')
+def playBillingTest = providers.gradleProperty('manytoolPlayBillingTest').map { it == 'true' }.orElse(false).get()
+def debugProductionLogin = providers.gradleProperty('manytoolDebugProductionLogin').map { it == 'true' }.orElse(false).get()
 if (uploadSigningFile.exists()) uploadSigningFile.withInputStream { uploadSigning.load(it) }
 
 android {
     namespace 'net.manytool.app'
     compileSdk 36
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId 'net.manytool.app'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '0.1.0-internal.1'
+        versionCode playBillingTest ? 5 : 1
+        versionName playBillingTest ? '0.1.0-internal.5' : '0.1.0-internal.1'
+        buildConfigField 'boolean', 'PLAY_BILLING_TEST', playBillingTest.toString()
+        buildConfigField 'boolean', 'DEBUG_PRODUCTION_LOGIN', debugProductionLogin.toString()
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     signingConfigs {

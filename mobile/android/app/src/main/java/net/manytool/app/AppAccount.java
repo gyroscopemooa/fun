@@ -9,7 +9,9 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import androidx.credentials.*;
 import androidx.credentials.exceptions.GetCredentialException;
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.NoCredentialException;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import org.json.JSONObject;
 import java.io.*;
@@ -64,8 +66,9 @@ public final class AppAccount implements PlayCreditHttpBackend.SessionProvider {
         } catch(Exception ignored) { prefs.edit().remove(SESSION).apply(); return null; }
     }
     private void saveSession(String value) {
-        try { byte[] iv=new byte[12]; new java.security.SecureRandom().nextBytes(iv); Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE,key(),new GCMParameterSpec(128,iv));
+        try { Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE,key());
+            byte[] iv=cipher.getIV();
             prefs.edit().putString(SESSION,Base64.encodeToString(iv,Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP)).apply();
         } catch(Exception ignored) { /* A session can still be used until this process closes. */ }
     }
@@ -78,17 +81,22 @@ public final class AppAccount implements PlayCreditHttpBackend.SessionProvider {
         }
         return null;
     }
+    private static final class LoginHttpException extends IOException {
+        final int status;
+        LoginHttpException(int status) { super("Login HTTP " + status); this.status = status; }
+    }
     private JSONObject post(String path, JSONObject body, String cookieHeader, String[] cookieOut, String cookieName) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(API + path).openConnection();
         c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(20000);
         c.setRequestMethod("POST"); c.setDoOutput(true);
-        c.setRequestProperty("Origin", NavigationPolicy.ORIGIN); c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Origin", NavigationPolicy.base()); c.setRequestProperty("Content-Type", "application/json");
         c.setRequestProperty("Accept", "application/json");
         if (cookieHeader != null) c.setRequestProperty("Cookie", cookieHeader);
         try {
             byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8); c.setFixedLengthStreamingMode(bytes.length);
             try (OutputStream out = c.getOutputStream()) { out.write(bytes); }
-            if (c.getResponseCode() != 200) throw new IOException("status");
+            int status = c.getResponseCode();
+            if (status != 200) throw new LoginHttpException(status);
             if (cookieOut != null) cookieOut[0] = cookie(c, cookieName);
             try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] buf = new byte[4096]; int n;
@@ -97,28 +105,6 @@ public final class AppAccount implements PlayCreditHttpBackend.SessionProvider {
             }
         } finally { c.disconnect(); }
     }
-
-    /** Blocking GET of the signed-in wallet balance; call off the main thread. Returns -1 when unavailable. */
-    public long fetchBalance() {
-        String token = session;
-        if (token == null) return -1;
-        try {
-            HttpURLConnection c = (HttpURLConnection) new URL(API + "/credits/me").openConnection();
-            c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(20000);
-            c.setRequestProperty("Cookie", "manytool_credit_session=" + token); c.setRequestProperty("Origin", NavigationPolicy.ORIGIN);
-            c.setRequestProperty("Accept", "application/json");
-            try {
-                if (c.getResponseCode() != 200) { if (c.getResponseCode() == 401 && token.equals(session)) session = null; return -1; }
-                try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                    byte[] buf = new byte[4096]; int n;
-                    while ((n = in.read(buf)) != -1) { if (out.size() + n > 1048576) return -1; out.write(buf, 0, n); }
-                    long balance = new JSONObject(out.toString("UTF-8")).getLong("balance");
-                    return balance < 0 ? -1 : balance;
-                }
-            } finally { c.disconnect(); }
-        } catch (Exception e) { return -1; }
-    }
-    public void runIo(Runnable task) { io.execute(task); }
 
     /** Must be called from the main thread. */
     public void signIn(Activity activity, Callback callback) {
@@ -129,12 +115,20 @@ public final class AppAccount implements PlayCreditHttpBackend.SessionProvider {
                 String nonce = challenge.getString("nonce"), clientId = challenge.getString("clientId");
                 if (!nonce.matches("[a-f0-9]{64}") || clientId.isEmpty()) throw new IOException("challenge");
                 activity.runOnUiThread(() -> requestToken(activity, nonce, clientId, callback));
-            } catch (Exception e) { finish(activity, callback, false, "서버에 연결하지 못했습니다. 로그인하지 않았습니다."); }
+            } catch (LoginHttpException e) {
+                String message = e.status == 404 || e.status == 503
+                    ? "크레딧 로그인을 준비 중입니다. 잠시 후 다시 시도해 주세요."
+                    : "로그인 서버에서 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+                finish(activity, callback, false, message);
+            } catch (IOException e) {
+                finish(activity, callback, false, "로그인 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.");
+            } catch (Exception e) {
+                finish(activity, callback, false, "로그인 서버 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+            }
         });
     }
     private void requestToken(Activity activity, String nonce, String clientId, Callback callback) {
-        GetGoogleIdOption option = new GetGoogleIdOption.Builder().setFilterByAuthorizedAccounts(false)
-            .setServerClientId(clientId).setNonce(nonce).build();
+        GetSignInWithGoogleOption option = new GetSignInWithGoogleOption.Builder(clientId).setNonce(nonce).build();
         GetCredentialRequest request = new GetCredentialRequest.Builder().addCredentialOption(option).build();
         CredentialManager.create(activity).getCredentialAsync(activity, request, new CancellationSignal(), io,
             new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
@@ -151,7 +145,13 @@ public final class AppAccount implements PlayCreditHttpBackend.SessionProvider {
                         finish(activity, callback, true, "로그인했습니다.");
                     } catch (Exception e) { finish(activity, callback, false, "로그인을 확인하지 못했습니다. 다시 시도해 주세요."); }
                 }
-                @Override public void onError(GetCredentialException e) { finish(activity, callback, false, "Google 로그인을 취소했거나 사용할 수 없습니다."); }
+                @Override public void onError(GetCredentialException e) {
+                    android.util.Log.w("ManyToolLogin", "Credential Manager " + e.getClass().getSimpleName());
+                    String message = e instanceof GetCredentialCancellationException ? "Google 로그인을 취소했습니다."
+                        : e instanceof NoCredentialException ? "사용 가능한 Google 계정을 찾지 못했습니다. 기기에서 Google 계정을 확인해 주세요."
+                        : "Google 로그인 화면을 열지 못했습니다. 잠시 후 다시 시도해 주세요.";
+                    finish(activity, callback, false, message);
+                }
             });
     }
     private void finish(Activity activity, Callback callback, boolean ok, String message) {

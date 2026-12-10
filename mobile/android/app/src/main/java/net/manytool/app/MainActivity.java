@@ -3,7 +3,9 @@ package net.manytool.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
@@ -23,7 +25,7 @@ import java.util.concurrent.Executors;
 
 /** Hybrid development shell. Origin-scoped message bridge; no account-cookie export. */
 public class MainActivity extends Activity {
-    private static final int CHOOSE_FILE = 10, SAVE_FILE = 11, LIMIT = 8 * 1024 * 1024;
+    private static final int CHOOSE_FILE = 10, SAVE_FILE = 11, MEDIA_PERMISSION = 12, LIMIT = 8 * 1024 * 1024;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private WebView web;
     private LinearLayout root;
@@ -36,6 +38,127 @@ public class MainActivity extends Activity {
     private boolean downloadBusy = false, loadFailed = false;
     private AppAccount account;
     private boolean appEnglish;
+    private PermissionRequest pendingMedia;
+    private int mediaNavigation;
+    private static final int PET_MIC_PERMISSION = 13;
+    private final android.os.Handler petMicHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private android.media.MediaRecorder petMic;
+    private java.io.File petMicFile;
+    private androidx.webkit.JavaScriptReplyProxy petMicReply;
+    private String petMicId;
+    private boolean petMicPermissionPending;
+    private long petMicDeadline;
+
+    private boolean isLocalPetPage() {
+        if (web == null || !DevServer.isDevUrl(web.getUrl())) return false;
+        String path = Uri.parse(web.getUrl()).getPath();
+        return path != null && path.matches("/(?:[a-z-]+/)?ai-pet-translator/?");
+    }
+
+    private void petMicMessage(String event, Object value) {
+        if (petMicReply == null) return;
+        try {
+            petMicReply.postMessage(new JSONObject().put("id", petMicId).put("event", event).put("value", value).toString());
+        } catch (Exception ignored) {}
+    }
+
+    private final Runnable petMicSample = new Runnable() {
+        @Override public void run() {
+            if (petMic == null) return;
+            if (!isLocalPetPage()) { finishPetMic(false); return; }
+            if (android.os.SystemClock.elapsedRealtime() >= petMicDeadline) { finishPetMic(true); return; }
+            petMicMessage("level", petMic.getMaxAmplitude() / 32767.0);
+            petMicHandler.postDelayed(this, 70);
+        }
+    };
+
+    private void startPetMic() {
+        if (!isLocalPetPage() || petMicReply == null) { finishPetMic(false); return; }
+        try {
+            petMicFile = java.io.File.createTempFile("pet-recording", ".m4a", getCacheDir());
+            petMic = new android.media.MediaRecorder();
+            petMic.setAudioSource(android.media.MediaRecorder.AudioSource.MIC);
+            petMic.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
+            petMic.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC);
+            petMic.setOutputFile(petMicFile.getPath());
+            petMic.prepare();
+            petMic.start();
+            petMicDeadline = android.os.SystemClock.elapsedRealtime() + 4000;
+            petMicMessage("started", true);
+            petMicHandler.post(petMicSample);
+        } catch (Exception error) {
+            petMicMessage("error", "recording_failed");
+            finishPetMic(false);
+        }
+    }
+
+    private void finishPetMic(boolean deliver) {
+        petMicHandler.removeCallbacks(petMicSample);
+        try {
+            if (petMic != null) {
+                petMic.stop();
+                if (deliver && isLocalPetPage() && petMicFile != null && petMicFile.length() <= 512 * 1024) {
+                    byte[] bytes = java.nio.file.Files.readAllBytes(petMicFile.toPath());
+                    petMicMessage("done", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+                }
+            }
+        } catch (Exception error) {
+            if (deliver) petMicMessage("error", "recording_failed");
+        } finally {
+            if (petMic != null) petMic.release();
+            if (petMicFile != null) petMicFile.delete();
+            petMic = null;
+            petMicFile = null;
+            petMicReply = null;
+            petMicPermissionPending = false;
+        }
+    }
+
+    private boolean canRequestMedia(PermissionRequest request) {
+        if (web == null || !NavigationPolicy.isAllowedPage(web.getUrl())
+            || request.getResources().length != 1) return false;
+        Uri page = Uri.parse(web.getUrl());
+        Uri origin = request.getOrigin();
+        String path = page.getPath();
+        if (path == null) return false;
+        String resource = request.getResources()[0];
+        boolean allowed = PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)
+            ? path.matches("/(?:[a-z-]+/)?ai-pet-translator/?")
+            : PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)
+                && path.matches("/(?:[a-z-]+/)?ai-(?:id-photo|passport-photo|photoshop|personal-color)/?");
+        return allowed && java.util.Objects.equals(page.getScheme(), origin.getScheme())
+            && java.util.Objects.equals(page.getEncodedAuthority(), origin.getEncodedAuthority());
+    }
+
+    private String mediaPermission(PermissionRequest request) {
+        return PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(request.getResources()[0])
+            ? android.Manifest.permission.RECORD_AUDIO : android.Manifest.permission.CAMERA;
+    }
+
+    private void rejectPendingMedia() {
+        if (pendingMedia != null) {
+            pendingMedia.deny();
+            pendingMedia = null;
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == PET_MIC_PERMISSION) {
+            if (!petMicPermissionPending) return;
+            petMicPermissionPending = false;
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startPetMic();
+            else { petMicMessage("error", "permission_denied"); finishPetMic(false); }
+            return;
+        }
+        if (code != MEDIA_PERMISSION || pendingMedia == null) return;
+        PermissionRequest request = pendingMedia;
+        pendingMedia = null;
+        if (mediaNavigation == navigation && canRequestMedia(request)
+            && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            request.grant(request.getResources());
+        } else request.deny();
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,11 +168,12 @@ public class MainActivity extends Activity {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFF1F5F9); // match the web page background behind the status bar inset
-        // Target 35: avoid drawing controls beneath status/navigation bars.
+        root.setBackgroundColor(Color.WHITE);
+        // Reserve system-bar space once. Pass the remaining insets, including the IME, to WebView.
         if (android.os.Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
             android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets;
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets.inset(bars.left, bars.top, bars.right, bars.bottom);
         });
         if (android.os.Build.VERSION.SDK_INT < 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -124,7 +248,20 @@ public class MainActivity extends Activity {
                 });
                 ((WebView.WebViewTransport)result.obj).setWebView(popup); result.sendToTarget(); return true;
             }
-            @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                if (!canRequestMedia(request) || pendingMedia != null) {
+                    request.deny();
+                } else if (checkSelfPermission(mediaPermission(request)) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(request.getResources());
+                } else {
+                    pendingMedia = request;
+                    mediaNavigation = navigation;
+                    requestPermissions(new String[] { mediaPermission(request) }, MEDIA_PERMISSION);
+                }
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingMedia == request) pendingMedia = null;
+            }
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 callback.invoke(origin,false,false);
             }
@@ -156,15 +293,21 @@ public class MainActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String url=r.getUrl().toString();
+                if (!r.isForMainFrame() && NavigationPolicy.isToolCreditRequest(url, r.getMethod())) return null;
                 if (NavigationPolicy.isPaymentRequest(url) || (r.isForMainFrame() && !NavigationPolicy.isAllowedPage(url)))
                     return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked in development shell", java.util.Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
                 return null;
             }
-            @Override public void onPageStarted(WebView v,String url,Bitmap icon) { navigation++; downloadBusy=false; loadFailed=false; status.setVisibility(android.view.View.GONE); }
+            @Override public void onPageStarted(WebView v,String url,Bitmap icon) { finishPetMic(false); rejectPendingMedia(); navigation++; downloadBusy=false; loadFailed=false; status.setVisibility(android.view.View.GONE); }
+            @Override public void onPageCommitVisible(WebView v,String url) {
+                if (v != web || !NavigationPolicy.isAllowedPage(url)) return;
+                installNativeAccountEntryPoints(v);
+                syncNativeAccountState(v);
+            }
             @Override public void onPageFinished(WebView v,String url) {
                 if(!loadFailed)status.setVisibility(android.view.View.GONE);
                 installNativeAccountEntryPoints(v);
-                v.evaluateJavascript("document.documentElement.lang", value -> appEnglish=value!=null && value.toLowerCase(java.util.Locale.ROOT).contains("en"));
+                v.evaluateJavascript("document.documentElement ? document.documentElement.lang : null", value -> appEnglish=value!=null && value.toLowerCase(java.util.Locale.ROOT).contains("en"));
                 syncNativeAccountState(v);
                 CookieManager.getInstance().flush(); hideSplash();
             }
@@ -201,24 +344,31 @@ public class MainActivity extends Activity {
                     JSONObject data=new JSONObject(raw); id=data.optString("id","");
                     String command=data.optString("command","");
                     if(!HybridBridgePolicy.validId(id) || !HybridBridgePolicy.allowedCommand(command)) {bridgeReply(reply,id,false,"unsupported");return;}
+                    if ("startPetRecording".equals(command) || "stopPetRecording".equals(command)) {
+                        if (!isLocalPetPage()) { bridgeReply(reply,id,false,"unsupported"); return; }
+                        if ("stopPetRecording".equals(command)) { finishPetMic(data.optBoolean("deliver", true)); return; }
+                        if (petMicReply != null) { bridgeReply(reply,id,false,"busy"); return; }
+                        petMicId = id;
+                        petMicReply = reply;
+                        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startPetMic();
+                        else {
+                            petMicPermissionPending = true;
+                            requestPermissions(new String[] { android.Manifest.permission.RECORD_AUDIO }, PET_MIC_PERMISSION);
+                        }
+                        return;
+                    }
                     if("capabilities".equals(command)) {
                         reply.postMessage(new JSONObject().put("id",id).put("ok",true).put("capabilities",new JSONObject()
                             .put("version",1).put("saveText",true).put("shareText",true).put("creditLogin",true).put("playCredits",AppFeatures.PLAY_CREDITS_ENTRY_ENABLED).put("signedIn",account.signedIn())
                             .put("notifications",false).put("authenticatedVideo",false)).toString()); return;
                     }
-                    if("balance".equals(command) || "signIn".equals(command)) {
-                        // Account state only: signedIn + numeric balance. The session token never crosses the bridge.
-                        final String replyId=id; final int generation=navigation;
-                        Runnable respond=() -> account.runIo(() -> {
-                            long balance=account.fetchBalance();
-                            try {reply.postMessage(new JSONObject().put("id",replyId).put("ok",true).put("signedIn",account.signedIn()).put("balance",balance).toString());}
-                            catch(Exception ignored) { /* page changed */ }
-                        });
-                        if("balance".equals(command)) { respond.run(); return; }
+                    if("signIn".equals(command)) {
+                        // Native Google sign-in only; no token or account data is returned to the page.
+                        final int generation=navigation; final String requestId=id;
                         runOnUiThread(() -> {
-                            if(web!=view || navigation!=generation || isFinishing()) return;
-                            if(account.signedIn()) { syncNativeAccountState(web); respond.run(); return; }
-                            account.signIn(this,(ok,text)->{ if(ok) { syncNativeAccountState(web); respond.run(); } else bridgeReply(reply,replyId,false,text); });
+                            if(web!=view || navigation!=generation) { bridgeReply(reply,requestId,false,"page_changed"); return; }
+                            if(account.signedIn()) { syncNativeAccountState(web); bridgeReply(reply,requestId,true,"signed_in"); return; }
+                            account.signIn(this,(ok,text)->{ if(ok) syncNativeAccountState(web); bridgeReply(reply,requestId,ok,ok?"signed_in":"failed"); });
                         });
                         return;
                     }
@@ -231,7 +381,7 @@ public class MainActivity extends Activity {
                         // Opens the native screen only; no account, token or purchase data crosses the bridge.
                         final int generation=navigation;
                         runOnUiThread(() -> { if(web==view && navigation==generation) openCredits(); });
-                        reply.postMessage(new JSONObject().put("id",id).put("ok",CreditReadiness.canLaunchPurchase()).put("message","opened").toString()); return;
+                        bridgeReply(reply,id,true,"opened"); return;
                     }
                     long now=android.os.SystemClock.elapsedRealtime();
                     if(bridgeDialog!=null || pendingSave!=null || now-lastBridgeRequest<1000) {bridgeReply(reply,id,false,"busy");return;}
@@ -263,17 +413,19 @@ public class MainActivity extends Activity {
      */
     private void installNativeAccountEntryPoints(WebView target) {
         if(target != web) return;
-        String script = "(function(){if(window.__manytoolNativeAccountEntrypoints)return;"
+        String script = "(function mount(){if(window.__manytoolNativeAccountEntrypoints)return;"
+            + "if(!document.head||!document.documentElement){document.addEventListener('DOMContentLoaded',mount,{once:true});return;}"
             + "window.__manytoolNativeAccountEntrypoints=true;"
             + "var appStyle=document.createElement('style');appStyle.id='manytool-native-shell-style';"
-            + "appStyle.textContent=\"nav[aria-label=\\\"Breadcrumb\\\"],.site-footer,#tool-search{display:none!important}\";document.head.appendChild(appStyle);"
-            + "var search=document.getElementById('tool-search');if(search&&search.parentElement)search.parentElement.remove();"
+            + "appStyle.textContent=\"nav[aria-label=\\\"Breadcrumb\\\"],.site-footer{display:none!important}#tool-search{display:block!important;min-height:44px!important;border:2px solid #38bdf8!important;background:#f8fdff!important;box-shadow:0 2px 8px rgba(14,165,233,.13)!important;padding:10px 14px!important;font-size:15px!important}#tool-search:focus{border-color:#0284c7!important;box-shadow:0 0 0 3px rgba(14,165,233,.2)!important}\";document.head.appendChild(appStyle);"
+            + "var search=document.getElementById('tool-search');if(search&&search.parentElement){search.setAttribute('placeholder','🔍 도구 검색');search.setAttribute('aria-label','도구 검색');}"
             + "var addAiMenu=function(){if(document.querySelector('#mt-nav button[data-key=ai]'))return;var tools=document.querySelector('#mt-nav button[data-key=tools]');if(!tools)return setTimeout(addAiMenu,120);var label=tools.querySelector('span');if(label)label.textContent='AI 도구';tools.setAttribute('aria-label','AI 도구 모음');"
             + "tools.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();var old=document.getElementById('manytool-native-ai');if(old){old.remove();return;}var sheet=document.createElement('nav');sheet.id='manytool-native-ai';sheet.setAttribute('aria-label','AI 도구 모음');sheet.style.cssText='position:fixed;left:12px;right:12px;bottom:72px;z-index:2147483646;max-height:60vh;overflow:auto;border-radius:20px;padding:12px;background:#fff;box-shadow:0 16px 42px rgba(15,23,42,.25);display:grid;grid-template-columns:1fr 1fr;gap:8px';var title=document.createElement('strong');title.textContent='AI 도구 모음';title.style.cssText='grid-column:1/-1;padding:6px 8px;color:#0f172a;font-size:16px';sheet.appendChild(title);[['AI 이미지 생성','/ai-image-generator/'],['AI 증명사진','/ai-id-photo/'],['AI 여권사진','/ai-passport-photo/'],['AI 프로필 사진','/ai-headshot/'],['AI 포토샵','/ai-photoshop/'],['AI 모델컷','/ai-model-cut/'],['AI 퍼스널컬러','/ai-personal-color/'],['AI 칼로리 분석','/ai-calorie-calculator/'],['AI 만세력','/ai-manseryeok/'],['AI 펫 번역기','/ai-pet-translator/']].forEach(function(item){var a=document.createElement('a');a.href=item[1];a.textContent=item[0];a.style.cssText='padding:13px 10px;border:1px solid #e2e8f0;border-radius:13px;background:#f8fafc;color:#0f172a;font-size:13px;font-weight:700;text-decoration:none';sheet.appendChild(a);});document.body.appendChild(sheet);},true);};addAiMenu();"
             + "var openNativeCredits=function(){if(window.ManytoolNative&&window.ManytoolNative.postMessage)window.ManytoolNative.postMessage(JSON.stringify({id:'native_credit_entry',command:'openCredits'}));};"
             + "window.manytoolShowPaymentChoices=openNativeCredits;"
             + "document.addEventListener('click',function(event){"
             + "var node=event.target instanceof Element?event.target.closest('a,button'):null;if(!node)return;"
+            + "if(node.closest('#manytool-native-ai'))return;"
             + "var label=(node.textContent||'').replace(/\\s+/g,' ').trim();var compact=label.replace(/\\s/g,'');"
             + "var href=node.tagName==='A'?(node.getAttribute('href')||''):'';"
             + "var logout=label==='로그아웃'||label==='Sign out'||node.dataset.manytoolNativeSignedIn==='true';"
@@ -290,10 +442,15 @@ public class MainActivity extends Activity {
     /** Reflect the native-only session in the embedded site's header without exposing account data to JavaScript. */
     private void syncNativeAccountState(WebView target) {
         if(target == null || target != web) return;
+        if (BuildConfig.PLAY_BILLING_TEST && "https://api.manytool.net".equals(AppAccount.API)) {
+            String session = account.currentSessionToken();
+            String cookie = session == null ? "manytool_credit_session=; Max-Age=0" : "manytool_credit_session=" + session;
+            CookieManager.getInstance().setCookie(AppAccount.API, cookie + "; Path=/; Secure; HttpOnly; SameSite=Lax");
+        }
         String signed=account.signedIn()?"true":"false";
-        String script = "(function(){var signed="+signed+";var en=(document.documentElement.lang||'').toLowerCase().indexOf('en')===0;document.documentElement.dataset.manytoolNativeSignedIn=signed?'true':'';var link=document.querySelector(\"header a[href='/account/'],header a[data-manytool-native-signed-in]\");"
+        String script = "(function(){if(!document.documentElement)return;var signed="+signed+";var en=(document.documentElement.lang||'').toLowerCase().indexOf('en')===0;document.documentElement.dataset.manytoolNativeSignedIn=signed?'true':'';var link=document.querySelector(\"header a[href='/account/'],header a[data-manytool-native-signed-in]\");"
             + "if(link){link.textContent=signed?(en?'Sign out':'로그아웃'):(en?'Sign in':'로그인');link.setAttribute('aria-label',signed?(en?'Sign out of Google account':'Google 계정 로그아웃'):(en?'Sign in with Google':'Google 계정 로그인'));link.dataset.manytoolNativeSignedIn=signed?'true':'';link.href=signed?'#native-logout':'/account/';}"
-            + "var paidPage=/^\\/(?:[a-z-]+\\/)?ai-image-generator(?:\\/|$)/.test(location.pathname);document.querySelectorAll('#mt-nav button').forEach(function(button){var copy=(button.textContent||'').replace(/\\s+/g,' ').trim();if(copy.indexOf('사용하기')===0||copy.indexOf('Use')===0){button.querySelectorAll('*').forEach(function(part){var value=(part.textContent||'').replace(/\\s+/g,'').trim();if(value==='10크레딧'||value==='5크레딧'||value==='10credits'||value==='5credits')part.style.display=paidPage?'':'none';});var label=button.querySelector('span');if(label)label.textContent=paidPage?(en?'Use · 5 credits':'사용하기 · 5크레딧'):(en?'Use':'사용하기');button.setAttribute('aria-label',paidPage?(en?'Use AI tools · 5 credits':'AI 도구 사용하기 · 5크레딧'):(en?'Use AI tools':'AI 도구 사용하기'));}});})();";
+            + "})();";
         target.evaluateJavascript(script, null);
     }
     private void requestDownload(String url,String mime) {
@@ -357,7 +514,7 @@ public class MainActivity extends Activity {
         pendingSave=bytes;
         String safeMime=mime!=null && mime.matches("[a-zA-Z0-9.+-]+/[a-zA-Z0-9.+-]+") ? mime : "application/octet-stream";
         String extension=safeMime.equals("image/png") ? ".png" : safeMime.equals("image/jpeg") ? ".jpg" : safeMime.equals("application/pdf") ? ".pdf" : safeMime.equals("text/plain") ? ".txt"
-            : safeMime.equals("image/webp") ? ".webp" : safeMime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document") ? ".docx" : ".bin";
+            : safeMime.equals("image/webp") ? ".webp" : safeMime.equals("application/zip") ? ".zip" : safeMime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document") ? ".docx" : ".bin";
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(safeMime)
             .putExtra(Intent.EXTRA_TITLE,"manytool-"+System.currentTimeMillis()+extension);
         try { startActivityForResult(save,SAVE_FILE); return true; }
@@ -464,7 +621,7 @@ public class MainActivity extends Activity {
     }
     private void showCredits() {
         if(creditsView!=null || web==null) return;
-        creditsPanel=new PlayCreditsPanel(this,new PlayCreditHttpBackend(AppAccount.API,NavigationPolicy.ORIGIN,account),this::closeCredits,appEnglish);
+        creditsPanel=new PlayCreditsPanel(this,new PlayCreditHttpBackend(AppAccount.API,NavigationPolicy.base(),account),this::closeCredits,appEnglish);
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.addView(creditsPanel,new ScrollView.LayoutParams(-1,-1));
         creditsView=scroll; web.setVisibility(android.view.View.GONE);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -484,6 +641,10 @@ public class MainActivity extends Activity {
     // This legacy override serves API 26-32; API 36 uses the registered callback.
     @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() { goBack(); }
-    private void disposeWeb() { navigation++; closeCredits(); if(bridgeDialog!=null){bridgeDialog.dismiss();bridgeDialog=null;} downloadBusy=false; if(upload!=null){upload.onReceiveValue(null);upload=null;} if(web!=null){web.stopLoading();web.destroy();web=null;} }
-    @Override protected void onDestroy() { disposeWeb(); if(splash!=null){splash.destroy();splash=null;} account.close(); pendingSave=null; io.shutdown(); super.onDestroy(); }
+    private void disposeWeb() { rejectPendingMedia(); navigation++; closeCredits(); if(bridgeDialog!=null){bridgeDialog.dismiss();bridgeDialog=null;} downloadBusy=false; if(upload!=null){upload.onReceiveValue(null);upload=null;} if(web!=null){web.stopLoading();web.destroy();web=null;} }
+    @Override protected void onStop() {
+        if (petMic != null) { petMicMessage("error", "recording_interrupted"); finishPetMic(false); }
+        super.onStop();
+    }
+    @Override protected void onDestroy() { finishPetMic(false); disposeWeb(); if(splash!=null){splash.destroy();splash=null;} account.close(); pendingSave=null; io.shutdown(); super.onDestroy(); }
 }

@@ -7,10 +7,11 @@ if (/^\/credits\/?$/.test(location.pathname)) {
     history.replaceState({}, '', location.pathname + location.search);
   }
 }
-window.manytoolCreditCheckout = async function (url, init, { creditProduct } = {}) {
+window.manytoolCreditCheckout = async function (url, init, { creditProduct, creditsOnly = false } = {}) {
   const inApp = typeof navigator !== "undefined" && /ManytoolAndroid/i.test(navigator.userAgent);
   // Android app: no single-purchase fallback; credits only.
-  const original = () => inApp ? Promise.reject(new Error('앱에서는 크레딧으로만 이용할 수 있습니다. 크레딧 기능은 준비 중입니다.')) : fetch(url, init);
+  const mustUseCredits = inApp || creditsOnly;
+  const original = () => mustUseCredits ? Promise.reject(new Error('크레딧 상품을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')) : fetch(url, init);
   const base = String(url).replace(/\/checkout$/, '');
   let body;
   let quote;
@@ -37,18 +38,20 @@ window.manytoolCreditCheckout = async function (url, init, { creditProduct } = {
       button.style.cssText = `padding:12px;border:1px solid #cbd5e1;border-radius:12px;font-weight:700;${disabled ? 'opacity:.4' : 'cursor:pointer'}`;
       button.onclick = () => { dialog.close(); dialog.remove(); resolve(value); }; buttons.append(button);
     };
-    if (!inApp) add('기존 가격으로 개별구매', 'single');
+    if (!mustUseCredits) add('기존 가격으로 개별구매', 'single');
     add(`${quote.credits} 크레딧 사용`, 'credits', quote.balance === null || quote.balance < quote.credits);
     if (!inApp) {
       const link = document.createElement('a'); link.href = '/credits/'; link.target = '_blank'; link.rel = 'noopener'; link.textContent = '크레딧 로그인·충전 (새 창)'; link.style.cssText = 'text-align:center;padding:10px;color:#0e7490'; buttons.append(link);
     } else {
-      const note = document.createElement('p'); note.textContent = '앱 크레딧 충전(Google Play)은 준비 중입니다.'; note.style.cssText = 'text-align:center;font-size:12px;color:#64748b'; buttons.append(note);
+      const native = window.ManytoolNative;
+      if (native?.postMessage) add('앱 크레딧 로그인·충전', 'native');
     }
     add('취소', 'cancel');
     dialog.addEventListener('cancel', () => { dialog.remove(); resolve('cancel'); });
     dialog.append(title, info, buttons); document.body.append(dialog); dialog.showModal();
   });
   if (choice === 'single') return original();
+  if (choice === 'native') window.ManytoolNative?.postMessage(JSON.stringify({ id: 'native_credit_entry', command: 'openCredits' }));
   if (choice !== 'credits') throw new Error('결제를 취소했습니다.');
   // Retain the idempotency key after an uncertain network response; retrying must
   // retrieve the same purchase instead of spending credits twice.

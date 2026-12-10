@@ -18,12 +18,16 @@ public final class PlayCreditBilling implements PurchasesUpdatedListener, AutoCl
         void status(String message);
         void products(List<Offer> products);
         void verified(Receipt receipt);
+        void balance(long value);
     }
     public static final class Catalog {
-        public final boolean enabled, recoveryAvailable;
+        public final boolean enabled, recoveryAvailable, testOnly;
+        public final Long balance;
         public final String accountBinding;
         public final Map<String,Integer> credits;
-        public Catalog(boolean enabled, boolean recoveryAvailable, String binding, Map<String,Integer> credits) {
+        public Catalog(boolean enabled, boolean recoveryAvailable, String binding, Map<String,Integer> credits, Long balance, boolean testOnly) {
+            this.balance=balance;
+            this.testOnly=testOnly;
             this.enabled=enabled; this.recoveryAvailable=recoveryAvailable; this.accountBinding=binding;
             this.credits=Collections.unmodifiableMap(new HashMap<>(credits));
         }
@@ -73,6 +77,11 @@ public final class PlayCreditBilling implements PurchasesUpdatedListener, AutoCl
             try { Catalog value=backend.catalog(); ui(() -> {
                 if(generation!=requestGeneration) return;
                 loading=false;
+                if(value != null && value.balance != null) listener.balance(value.balance);
+                if(value != null && !value.enabled && !value.recoveryAvailable) {
+                    listener.status("잔액 조회 완료 · Google Play 구매는 준비 중입니다.");
+                    return;
+                }
                 if(!usable(value)) { listener.status("로그인 또는 결제 준비가 필요합니다. 구매는 시작되지 않았습니다."); return; }
                 catalog=value;
                 if(billing.isReady()) { refreshOffers(); restore(); return; }
@@ -116,7 +125,9 @@ public final class PlayCreditBilling implements PurchasesUpdatedListener, AutoCl
                 offers.put(detail.getProductId(),new Offer(detail,option.getFormattedPrice(),option.getOfferToken(),count));
             }
             listener.products(Collections.unmodifiableList(new ArrayList<>(offers.values())));
-            listener.status(offers.isEmpty()?"구매 가능한 상품이 없습니다. Play 상품 설정을 확인해야 합니다.":"Google Play 표시 가격을 확인한 뒤 구매해 주세요.");
+            if (offers.isEmpty()) listener.status("구매 가능한 Google Play 상품이 없습니다.");
+            else if (catalog.testOnly) listener.status("테스트 구매 전용입니다. Google Play 결제창에서 테스트 카드를 선택해 주세요.");
+            else listener.status("Google Play 표시 가격을 확인한 뒤 구매해 주세요.");
         }));
     }
     /** Explicit purchase button only; never invoked by page load or WebView JavaScript. */
