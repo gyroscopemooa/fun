@@ -1,0 +1,30 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+
+const requestEmail = 'mailto:support@manytool.net?subject=ManyTool%20Android%20account%20deletion%20request';
+---
+
+<Layout title="계정 삭제 요청 | ManyTool" description="많은 도구 ManyTool Android 앱의 계정 및 관련 데이터 삭제 요청 방법을 안내합니다.">
+  <Header />
+  <main class="mx-auto max-w-3xl space-y-5 px-4 py-8 text-slate-700">
+    <h1 class="text-2xl font-bold text-slate-900">ManyTool 앱 계정 삭제 요청</h1>
+    <p>많은 도구(ManyTool) Android 앱에 연결한 계정과 관련 데이터의 삭제를 요청할 수 있습니다. 앱에 로그인하지 않아도 이 페이지를 이용할 수 있습니다.</p>
+    <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+      <h2 class="text-lg font-semibold text-slate-900">삭제 요청 방법</h2>
+      <ol class="list-decimal space-y-2 pl-5">
+        <li>ManyTool 앱에서 Google 로그인에 사용한 이메일 주소로 <a href={requestEmail} class="font-medium underline">support@manytool.net</a>에 메일을 보내세요.</li>
+        <li>본문에 ManyTool Android 앱 계정과 관련 데이터의 삭제를 요청한다고 적어 주세요. Google 비밀번호, 인증 코드, 결제카드 정보는 보내지 마세요.</li>
+        <li>고객지원팀이 요청을 확인한 뒤 필요한 본인 확인 절차와 처리 결과를 이메일로 안내합니다.</li>
+      </ol>
+    </section>
+    <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+      <h2 class="text-lg font-semibold text-slate-900">삭제 요청 범위와 보관되는 정보</h2>
+      <p>삭제 요청에는 앱 계정 정보, 로그인 세션, 계정에 연결된 AI 작업 입력과 결과가 포함됩니다. 구체적인 삭제 대상은 계정에 연결된 기록을 확인한 후 안내합니다.</p>
+      <p>결제·환불 기록 중 관련 법령에 따라 보관해야 하는 정보는 해당 보관 기간 동안 유지됩니다. 보관 대상과 기간은 요청 처리 안내에서 확인할 수 있습니다.</p>
+      <p>자세한 내용은 <a href="/privacy/" class="font-medium underline">개인정보 처리방침</a>에서 확인할 수 있습니다.</p>
+    </section>
+  </main>
+  <Footer />
+</Layout>
