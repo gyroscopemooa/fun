@@ -22,8 +22,7 @@ window.manytoolShowPaymentChoices = function (options = {}) {
     '/ai-image-generator': ['image', 'AI 이미지 생성'],
     '/ai-pet-translator': ['pet', 'AI 펫 번역기 30일 이용권']
   }[path];
-  const diagnosticAllowed=product?.[0]==='image'||/^stylist_[1-5]$/.test(product?.[0]||'');
-  const diagnosticAmount=String(configured?.amount ?? 9900);
+  const diagnosticAllowed=/^(image|calorie|pet|stylist_[1-5])$/.test(product?.[0]||'');
   const dialog = document.createElement('dialog');
   dialog.id = 'manytool-payment-choices';
   dialog.setAttribute('aria-labelledby', 'manytool-payment-title');
@@ -67,9 +66,9 @@ window.manytoolShowPaymentChoices = function (options = {}) {
         const body=new URLSearchParams({product:product[0],method,consentVersion:'2026-11-13-review',terms:'1',collection:'1',sharing:'1'});
         const response=await window.fetch('/api/nicepay-review/window',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:String(body)});
         if(!response.ok)throw Error('결제창 연결 정보를 확인하지 못했습니다.');const data=await response.json().catch(()=>null);
-        if(data?.testOnly!==true||data.method!==method||data.fields?.MID!=='000000002m'||data.fields?.Amt!==diagnosticAmount||data.fields?.ReturnURL!==location.origin+'/api/nicepay-review/return')throw Error('허용된 테스트 결제 정보가 아닙니다.');return [method,data];
+        if(data?.testOnly!==true||data.method!==method||data.fields?.MID!=='000000002m'||!/^[1-9][0-9]*$/.test(data.fields?.Amt ?? '')||data.fields?.ReturnURL!==location.origin+'/api/nicepay-review/return')throw Error('허용된 테스트 결제 정보가 아닙니다.');return [method,data];
       }))]);
-      if(run!==epoch||!dialog.isConnected||!checks.every(check=>check.checked))return;entries.forEach(([method,data])=>prepared.set(method,data));preparedAt=Date.now();consentMessage.textContent=readyMessage;
+      if(run!==epoch||!dialog.isConnected||!checks.every(check=>check.checked))return;entries.forEach(([method,data])=>prepared.set(method,data));preparedAt=Date.now();price.textContent=formatKrw(Number(entries[0][1].fields.Amt));consentMessage.textContent=readyMessage;
     }catch(error){if(run===epoch)consentMessage.textContent=error instanceof Error?error.message:'결제창 연결을 다시 시도해 주세요.';}finally{if(run===epoch){preparing=false;syncConsent();}}
   }
   function openPayment(method){
@@ -104,8 +103,16 @@ window.manytoolShowPaymentChoices = function (options = {}) {
   actions.append(secondary);
   const easyPayNotice=document.createElement('p');easyPayNotice.textContent='간편결제는 신청 및 NICE MID 설정 준비 중입니다. 현재는 카드 결제창 연결만 이용할 수 있습니다.';easyPayNotice.style.cssText='font-size:12px;line-height:1.5;color:#64748b;margin:2px 0 0';actions.append(easyPayNotice);
   retrySettings.onclick=()=>{unavailable.clear();if(checks.every(check=>check.checked))return warmup('연결 정보를 갱신했습니다. 결제수단을 선택해 주세요.');syncConsent();};actions.append(retrySettings);
-  const credit = document.createElement('button'); credit.type = 'button'; credit.disabled = true; credit.textContent = '보유 크레딧으로 결제'; credit.title = '크레딧 사용 연결 준비 중'; credit.style.cssText = style + ';margin-top:8px;opacity:.5'; actions.append(credit);
   const close = document.createElement('button'); close.type = 'button'; close.textContent = '닫기'; close.style.cssText = style + ';cursor:pointer'; close.onclick = () => dialog.close(); actions.append(close);
   dialog.addEventListener('close', () => { if(launching)return;dialog.remove(); if (previousFocus?.isConnected) previousFocus.focus(); });
   syncConsent();dialog.append(title, summary, note, agreements, actions); document.body.append(dialog); dialog.showModal();
+  if (product) {
+    window.fetch('/api/sales-pricing', { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        const amount = data?.prices?.[`web:${product[0]}`]?.amountKrw;
+        if (dialog.isConnected && !prepared.size && Number.isSafeInteger(amount)) price.textContent = formatKrw(amount);
+      })
+      .catch(() => {});
+  }
 };

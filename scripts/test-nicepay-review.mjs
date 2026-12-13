@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {runInNewContext} from 'node:vm';
+import { SALES_PRICES } from '../src/lib/sales-pricing.js';
 import {onRequest} from '../functions/api/nicepay-review/[[path]].js';
 const origin='https://review.example.com';
 const env={NICEPAY_REVIEW_ENABLED:'true',NICEPAY_REVIEW_ORIGIN:origin,NICEPAY_REVIEW_MERCHANT_KEY:'a'.repeat(86)+'=='};
 const request=(path,options={})=>new Request(origin+'/api/nicepay-review/'+path,options);
 
-test('inline diagnostics require explicit consent and remain limited to the authorized image amount',async()=>{
+test('inline diagnostics require explicit consent and use product pricing',async()=>{
  const headers={Origin:origin,Accept:'application/json'};
  assert.equal((await onRequest({env,request:request('window',{method:'POST',headers,body:'product=image&method=NAVER'})})).status,403);
  const consent='&consentVersion=2026-11-13-review&terms=1&collection=1&sharing=1';
@@ -15,15 +16,16 @@ test('inline diagnostics require explicit consent and remain limited to the auth
   const r=await onRequest({env,request:request('window',{method:'POST',headers,body:'product=image&method='+method+consent+'&Amt=1'})});assert.equal(r.status,200);
   const data=await r.json();assert.equal(data.testOnly,true);assert.equal(data.method,method);assert.equal(data.fields.Amt,'9900');assert.equal(data.fields.MID,'000000002m');assert.equal(data.fields.ReturnURL,origin+'/api/nicepay-review/return');assert.ok(!JSON.stringify(data).includes(env.NICEPAY_REVIEW_MERCHANT_KEY));
  }
- assert.equal((await onRequest({env,request:request('window',{method:'POST',headers,body:'product=calorie&method=CARD'+consent})})).status,409);
+ const calorie = await onRequest({env,request:request('window',{method:'POST',headers,body:'product=calorie&method=CARD'+consent})});
+ assert.equal((await calorie.json()).fields.Amt, String(SALES_PRICES['web:calorie'].amountKrw));
  assert.equal((await onRequest({env,request:request('window',{method:'POST',headers,body:'product=image&method=CARD'+consent.replace('sharing=1','sharing=0')})})).status,403);
 });
 test('review signing is fixed and matches NICE legacy signature without exposing key',async()=>{
- const response=await onRequest({env,request:request('window',{method:'POST',headers:{Origin:origin},body:'Amt=999999&MID=attacker'})});
+ const response=await onRequest({env,request:request('window',{method:'POST',headers:{Origin:origin},body:'product=image&Amt=999999&MID=attacker'})});
  assert.equal(response.status,200);const body=await response.text();
  const field=name=>body.match(new RegExp('name="'+name+'" value="([^"]+)"'))?.[1];
- assert.equal(field('Amt'),'100000');assert.equal(field('MID'),'000000002m');
- assert.equal(field('SignData'),createHash('sha256').update(field('EdiDate')+'000000002m100000'+env.NICEPAY_REVIEW_MERCHANT_KEY).digest('hex'));
+ assert.equal(field('Amt'),'9900');assert.equal(field('MID'),'000000002m');
+ assert.equal(field('SignData'),createHash('sha256').update(field('EdiDate')+'000000002m9900'+env.NICEPAY_REVIEW_MERCHANT_KEY).digest('hex'));
  assert.ok(!body.includes(env.NICEPAY_REVIEW_MERCHANT_KEY));assert.ok(!body.includes('document.payForm.submit()'));
  assert.equal(field('ReturnURL'),origin+'/api/nicepay-review/return');
 });
@@ -58,7 +60,7 @@ test('disabled, unexpected origin and GET requests cannot create a payment form'
 
  test('real product orders keep server-owned name and period and reject unknown or oversized input',async()=>{
  for(const [id,name] of [['calorie','AI 칼로리 분석'],['image','AI 이미지 생성'],['pet','AI 펫 번역기 30일 이용권']]){
-  const r=await onRequest({env,request:request('window',{method:'POST',headers:{Origin:origin},body:'product='+id+'&Amt=999999&GoodsName=forged'})});const text=await r.text();assert.equal(r.status,200);assert.ok(text.includes(name));assert.ok(text.includes('서비스 제공기간'));assert.ok(text.includes(`name="Amt" value="${id==='image'?9900:100000}"`));assert.ok(!text.includes('forged'));
+  const r=await onRequest({env,request:request('window',{method:'POST',headers:{Origin:origin},body:'product='+id+'&Amt=999999&GoodsName=forged'})});const text=await r.text();assert.equal(r.status,200);assert.ok(text.includes(name));assert.ok(text.includes('서비스 제공기간'));assert.ok(text.includes(`name="Amt" value="${SALES_PRICES['web:'+id].amountKrw}"`));assert.ok(!text.includes('forged'));
  }
  assert.equal((await onRequest({env,request:request('window',{method:'POST',headers:{Origin:origin},body:'product=__proto__'})})).status,400);
  assert.equal((await onRequest({env,request:request('window',{method:'POST',headers:{Origin:origin},body:'x'.repeat(2049)})})).status,413);

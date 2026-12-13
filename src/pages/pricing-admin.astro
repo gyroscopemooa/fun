@@ -1,0 +1,76 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Header from '../components/Header.astro';
+---
+<Layout title="가격 관리 | ManyTool" noindex>
+  <Header />
+  <main class="mx-auto max-w-4xl px-4 py-10">
+    <h1 class="text-3xl font-bold">판매 가격 관리</h1>
+    <a href="/account/" class="mt-4 inline-block underline">Google 계정 로그인</a>
+    <p id="pricing-status" role="status" class="my-4 text-sm">가격을 불러오는 중입니다.</p>
+    <section aria-labelledby="web-prices-heading" class="my-8">
+      <h2 id="web-prices-heading" class="text-xl font-bold">웹 단건결제</h2>
+      <div id="web-prices" class="mt-4 grid gap-3"></div>
+    </section>
+    <section aria-labelledby="app-prices-heading">
+      <h2 id="app-prices-heading" class="text-xl font-bold">앱 크레딧</h2>
+      <p class="my-3 text-sm">앱 기준가를 관리합니다. 실제 앱 구매 가격은 Google Play Console에서 변경합니다.</p>
+      <div id="app-prices" class="grid gap-3"></div>
+    </section>
+  </main>
+</Layout>
+<script>
+  const status = document.querySelector('#pricing-status')!;
+  async function call(path: string, init?: RequestInit) {
+    const response = await fetch(path, init);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || '가격 요청을 처리할 수 없습니다.');
+    return body;
+  }
+
+  type Price = { name: string; channel: 'web' | 'app'; amountKrw: number; revision: number };
+  function render(id: string, price: Price) {
+    const form = document.createElement('form');
+    form.className = 'flex flex-wrap items-end justify-between gap-3 rounded-xl border p-4';
+    const label = document.createElement('label');
+    label.textContent = price.name + ' (원)';
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '1';
+    input.max = '10000000';
+    input.required = true;
+    input.value = String(price.amountKrw);
+    input.className = 'mt-1 block w-36 rounded-lg border p-2';
+    label.append(input);
+    const button = document.createElement('button');
+    button.textContent = '저장';
+    button.className = 'rounded-lg bg-slate-950 px-4 py-2 font-bold text-white';
+    form.append(label, button);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      button.disabled = true;
+      try {
+        const saved = await call('/api/sales-pricing', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, amountKrw: input.valueAsNumber, revision: price.revision })
+        });
+        price.revision = saved.revision;
+        status.textContent = price.name + ' 가격을 저장했습니다.';
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : '가격 저장에 실패했습니다.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.querySelector('#' + price.channel + '-prices')!.append(form);
+  }
+
+  try {
+    const { prices } = await call('/api/sales-pricing?admin=1');
+    Object.entries(prices as Record<string, Price>).forEach(([id, price]) => render(id, price));
+    status.textContent = '상품별 현재 가격';
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : '가격을 불러오지 못했습니다.';
+  }
+</script>
