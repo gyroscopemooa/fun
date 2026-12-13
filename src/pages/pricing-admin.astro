@@ -23,8 +23,8 @@ import Header from '../components/Header.astro';
   const status = document.querySelector('#pricing-status')!;
   async function call(path: string, init?: RequestInit) {
     const response = await fetch(path, init);
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || '가격 요청을 처리할 수 없습니다.');
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body) throw new Error(body?.error || '가격 요청을 처리할 수 없습니다 (HTTP ' + response.status + ').');
     return body;
   }
 
