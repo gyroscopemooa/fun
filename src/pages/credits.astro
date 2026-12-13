@@ -4,7 +4,7 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'https://api.manytool.net').replace(/\/+$/, '');
 ---
-<Layout title="크레딧 충전 | ManyTool" description="크레딧 잔액과 충전·사용 내역을 확인하세요. 충전 가격과 상품별 차감량은 준비 중입니다." noindex>
+<Layout title="크레딧 내역 | ManyTool" description="크레딧 잔액과 충전·사용 내역을 확인하세요. 크레딧 구매는 앱에서 할 수 있습니다." noindex>
   <Header />
   <main class="mx-auto max-w-5xl px-4 py-10">
     {import.meta.env.DEV && apiBase === 'http://127.0.0.1:8788' && <aside class="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm" role="note">
@@ -13,10 +13,9 @@ const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'https://api.manytool.n
     </aside>}
     <section class="rounded-3xl bg-slate-950 p-8 text-white sm:p-12">
       <p class="text-sm font-bold tracking-widest text-cyan-300">MANYTOOL CREDITS</p>
-      <h1 class="mt-3 text-3xl font-black sm:text-4xl">필요한 만큼 충전하고,<br/>쓸 때마다 간편하게.</h1>
-      <p class="mt-5 leading-7 text-slate-300">크레딧 가격과 상품별 차감량은 확정 전입니다.<br/>로그인하여 잔액과 이용 내역을 확인하세요.</p>
+      <h1 class="mt-3 text-3xl font-black sm:text-4xl">크레딧 내역</h1>
+      <p class="mt-5 leading-7 text-slate-300">크레딧은 매니툴 앱에서 구매할 수 있습니다.<br/>로그인하여 잔액과 이용 내역을 확인하세요.</p>
     </section>
-    <aside class="my-5 rounded-xl border border-cyan-300 bg-cyan-50 p-5"><h2 class="text-xl font-bold">공개 심사용 Google 로그인·크레딧 테스트</h2><p class="my-3">운영 충전 시작 전, 별도 임시 지갑에서 로그인·모의 충전·사용·잔액 변화를 확인할 수 있습니다. 실제 결제와 운영 잔액은 사용하지 않습니다.</p><a class="inline-block rounded-xl bg-slate-900 px-5 py-3 font-bold text-white" href="/credit-review/">Google 로그인 후 테스트 충전하기</a></aside>
     <p id="credit-status" role="status" aria-live="polite" class="my-5 rounded-xl bg-slate-100 p-4 text-sm">충전 가능 여부를 확인하고 있습니다.</p>
     <section class="mb-8 rounded-2xl border border-slate-200 p-6">
       <div id="credit-login">
@@ -36,28 +35,10 @@ const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'https://api.manytool.n
         <div class="mt-4 flex gap-4"><button id="credit-refresh" class="font-bold text-cyan-800">잔액 새로고침</button><button id="credit-logout" class="text-slate-500">로그아웃</button></div>
       </div>
     </section>
-    <section class="mb-8 rounded-2xl border border-amber-300 bg-amber-50 p-6" aria-labelledby="credit-review-title">
-      <h2 id="credit-review-title" class="text-xl font-bold">크레딧 충전 준비 상태</h2>
-      <p class="mt-3 leading-7">충전 전용 NICE MID 발급과 가격·서비스 제공기간 확정 후 충전을 시작합니다. 현재 실제 충전·결제 승인·크레딧 지급은 제공하지 않습니다.</p>
-      <ol class="mt-4 list-decimal space-y-2 pl-5"><li>계정 로그인 후 본인 잔액과 이용 내역 확인</li><li>충전 상품·최종 금액·환불 기준 확인 — 판매 준비 중</li><li>충전 전용 MID의 카드 결제 — 연결 대기</li><li>서버에서 승인 결과와 주문 금액 검증 후 한 번만 지급 — 운영 미활성</li><li>실제 상품에서 차감량 확인 후 사용 — 상품별 차감량 확정 대기</li></ol>
-      <p class="mt-4 text-sm leading-6">아래 심사 안내의 NICE 창은 개별 상품 직접결제 MID 연결 확인용입니다. 크레딧 충전 시험을 대신하지 않으며 지갑 잔액에 반영되지 않습니다.</p>
-      <a href="/payment-review/" class="mt-4 inline-block rounded-xl border border-slate-400 bg-white px-4 py-3 font-bold">NICE 연동 심사 안내</a>
-    </section>
-    <h2 class="mb-4 text-2xl font-bold">충전할 크레딧 선택</h2>
-    <div class="grid gap-4 sm:grid-cols-3">
-      {[10, 50, 300].map(count => <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 class="text-3xl font-black">{count}<span class="ml-1 text-base font-medium text-slate-500">크레딧</span></h3>
-        <p class="mt-5 text-2xl font-bold">가격 미정</p>
-        <p class="mt-2 text-sm text-slate-500">충전 수량·가격 확정 전</p>
-        <button data-credit-pack={count} disabled class="mt-6 w-full rounded-xl bg-cyan-700 px-4 py-3 font-bold text-white disabled:opacity-40">충전 준비 중</button>
-      </article>)}
-    </div>
-    <p class="mt-4 text-sm text-slate-500">자동충전·자동갱신 없이 선택한 수량만 1회 결제합니다. 적용 세금과 최종 결제액은 결제 화면에서 확인하세요.</p>
     <aside class="mt-4 rounded-xl border border-slate-200 p-4 text-sm leading-7">
       <p class="font-bold">충전 환불 기준</p>
       <p>충전 가격과 사용분 정산 기준은 판매 시작 전에 안내합니다. 기존 구매 내역은 구매 당시 고지된 환불 기준을 적용합니다.</p>
       <p>사용하지 않은 충전은 결제액 전액을 기준으로 검토합니다. 법령상 보장되는 권리와 서비스 장애 등 사업자 귀책 사유에 따른 환불은 별도로 처리합니다. 적용 세금은 결제사 기준으로 정산됩니다.</p>
-      <label class="mt-3 flex items-start gap-2"><input id="credit-policy-accepted" type="checkbox" class="mt-2" /> <span><a href="/refund-policy#credits" class="underline">충전 환불 기준</a>을 확인했습니다.</span></label>
     </aside>
     <section class="mt-10 rounded-2xl bg-slate-50 p-6">
       <h2 class="text-xl font-bold">도구별 사용 크레딧</h2>
@@ -73,7 +54,7 @@ const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'https://api.manytool.n
   <script is:inline define:vars={{ apiBase }}>
     (() => {
       const $ = id => document.getElementById(id);
-      let config = null, wallet = null, buying = false;
+      let config = null, wallet = null;
       const status = text => { $('credit-status').textContent = text; };
       const call = async (path, body) => {
         const response = await fetch(`${apiBase}/credits${path}`, { credentials: 'include', ...(body !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(25000) });
@@ -81,11 +62,6 @@ const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'https://api.manytool.n
         if (!response.ok || !data) throw Object.assign(new Error(data?.error || '크레딧 서비스 연결을 준비하고 있습니다. 잠시 후 다시 확인해주세요.'), { status: response.status });
         return data;
       };
-      const buttons = () => document.querySelectorAll('[data-credit-pack]').forEach(button => {
-        const available = config?.packs?.find(p => p.id === button.dataset.creditPack)?.available;
-        button.disabled = !available || !wallet || buying || !$('credit-policy-accepted').checked;
-        button.textContent = !available ? '충전 준비 중' : !wallet ? '로그인 후 충전' : buying ? '결제 준비 중…' : '충전하기';
-      });
       const loadWallet = async () => {
         try { wallet = await call('/me'); } catch (error) { if (error.status !== 401) throw error; wallet = null; }
         $('credit-login').hidden = !!wallet; $('credit-wallet').hidden = !wallet;
@@ -134,7 +110,6 @@ const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'https://api.manytool.n
             $('credit-topups').append(card);
           }
         }
-        buttons();
       };
       const setupGoogle = async () => {
         if (!config.googleClientId || wallet) return;
@@ -152,15 +127,9 @@ const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'https://api.manytool.n
           window.google.accounts.id.renderButton($('credit-google'),{type:'standard',theme:'outline',size:'large',text:'signin_with',locale:'ko'});
         } catch { note.textContent='구글 로그인을 불러오지 못했습니다. 이메일 인증으로 로그인할 수 있습니다.'; }
       };
-      $('credit-policy-accepted').onchange = buttons;
       $('credit-login-form').onsubmit = async e => { e.preventDefault(); $('credit-login-button').disabled = true; try { await call('/login', { email: $('credit-email').value }); status('이메일로 로그인 링크를 보냈습니다. 15분 이내에 열어주세요.'); } catch (error) { status(error.message); } finally { $('credit-login-button').disabled = !(config?.walletAvailable || config?.enabled); } };
       $('credit-refresh').onclick = () => loadWallet().then(() => status('잔액과 내역을 갱신했습니다.')).catch(e => status(e.message));
       $('credit-logout').onclick = async () => { try { await call('/logout', {}); await loadWallet(); await setupGoogle(); status('로그아웃했습니다.'); } catch (e) { status(e.message); } };
-      document.querySelectorAll('[data-credit-pack]').forEach(button => { button.onclick = async () => {
-        if (buying) return; buying = true; buttons();
-        try { const data = await call('/topup', { packId: button.dataset.creditPack, refundPolicyVersion: config.refundPolicyVersion }); window.location.assign(data.checkoutUrl); }
-        catch (error) { status(error.message); buying = false; buttons(); }
-      }; });
       (async () => {
         try {
           const token = window.manytoolCreditLoginToken || new URLSearchParams(location.hash.slice(1)).get('login');
@@ -171,7 +140,6 @@ const apiBase = (import.meta.env.PUBLIC_NODE_API_BASE ?? 'https://api.manytool.n
           await setupGoogle();
           const entries = Object.entries(config.tools || {});
           if (entries.length) { $('credit-tools').replaceChildren(); for (const [, item] of entries) { const p = document.createElement('p'); p.className = 'flex justify-between py-3 text-sm'; p.textContent = `${item.label} · ${item.credits}크레딧 (${item.amountKrw.toLocaleString()}원 상당)`; $('credit-tools').append(p); } }
-          buttons(); status(config.enabled ? '개별구매 또는 크레딧 사용을 선택할 수 있습니다.' : '크레딧 충전은 준비 중입니다. 가격과 충전 전용 결제 설정을 준비하고 있습니다.');
           const topup = new URLSearchParams(location.search).get('topup');
           if (topup && wallet) {
             for (let n = 0; n < 20; n++) {
