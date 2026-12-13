@@ -50,7 +50,7 @@ export async function managePlayPrice(env, productId, change) {
     .setIssuer(issuer).setAudience(tokenUrl).setIssuedAt().setExpirationTime('5m').sign(key);
   const tokenReply = await fetch(tokenUrl, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(10000),
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion })
   });
@@ -60,7 +60,7 @@ export async function managePlayPrice(env, productId, change) {
     packageName + '/onetimeproducts/' + productId;
   const call = async (url, init) => {
     const response = await fetch(url, {
-      ...init, redirect: 'error', signal: AbortSignal.timeout(10000),
+      ...init, redirect: 'manual', signal: AbortSignal.timeout(10000),
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
     });
     if (response.status === 403) throw failure('Google Play 상품 접근이 거부됐습니다 (403). 매니툴 앱 권한과 Android Publisher API 설정을 확인해주세요.');
