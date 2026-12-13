@@ -56,8 +56,7 @@ export async function managePlayPrice(env, productId, change) {
   });
   const { access_token: token } = tokenReply.ok ? await tokenReply.json() : {};
   if (!token) throw failure('Google OAuth 인증 실패 (HTTP ' + tokenReply.status + '). 서비스 계정 키 상태를 확인해주세요.');
-  const endpoint = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' +
-    packageName + '/onetimeproducts/' + productId;
+  const appEndpoint = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' + packageName;
   const call = async (url, init) => {
     const response = await fetch(url, {
       ...init, redirect: 'manual', signal: AbortSignal.timeout(10000),
@@ -70,7 +69,7 @@ export async function managePlayPrice(env, productId, change) {
     if (product.packageName !== packageName || product.productId !== productId) throw failure('Play 상품 응답을 확인해주세요.');
     return product;
   };
-  const current = await call(endpoint);
+  const current = await call(appEndpoint + '/oneTimeProducts/' + productId);
   const { amountKrw } = koreanPurchasePrice(current);
   if (!change || amountKrw === change.amountKrw) return { amountKrw };
   if (amountKrw !== change.expectedKrw) throw failure('Google Play 가격이 변경되었습니다. 현재 가격을 다시 조회해주세요.', 409);
@@ -79,7 +78,7 @@ export async function managePlayPrice(env, productId, change) {
     'regionsVersion.version': current.regionsVersion.version,
     allowMissing: 'false'
   });
-  const updated = await call(endpoint + '?' + query, {
+  const updated = await call(appEndpoint + '/onetimeproducts/' + productId + '?' + query, {
     method: 'PATCH', body: JSON.stringify(playPricePatch(current, change.amountKrw))
   });
   const applied = koreanPurchasePrice(updated).amountKrw;
