@@ -51,7 +51,7 @@ export async function onRequest({ request, env }) {
           .bind(playId, token).run();
       }
     } catch (error) {
-      return json({ error: error.status ? error.message : 'Play 가격을 확인할 수 없습니다. 현재 가격을 다시 조회해주세요.' }, error.status || 502);
+      return json({ error: error.status ? error.message : 'Play 가격을 확인할 수 없습니다. 현재 가격을 다시 조회해주세요.' }, error.status || 424);
     }
   }
   if (request.method === 'GET') return json({ prices: await readSalesPrices(env.ACCOUNT_DB) });
