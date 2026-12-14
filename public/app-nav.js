@@ -1,8 +1,10 @@
-/* ManyTool Android app bottom menu bar. Only runs inside the app WebView (UA contains "ManytoolAndroid").
+/* ManyTool bottom menu bar, shared by the Android app WebView (UA contains "ManytoolAndroid") and the mobile web (<1024px).
+   App-only rules (credit-only checkout, hidden ads and web notices) never apply to the web.
    Morph tooltip springs follow designbookmark tokens: settle 280/22 (position, width), pop 520/16 (scale), fade 420/32. */
 (function () {
-  if (!/ManytoolAndroid/i.test(navigator.userAgent) || window.__mtAppNav) return;
+  if (window.__mtAppNav) return;
   window.__mtAppNav = true;
+  var inApp = /ManytoolAndroid/i.test(navigator.userAgent);
 
   function Spring(value, k, c, onUpdate) {
     this.v = value; this.t = value; this.vel = 0; this.k = k; this.c = c; this.cb = onUpdate; this.raf = 0; this.last = 0;
@@ -48,7 +50,31 @@
     '#mt-nav button:active{color:#0ea5e9}' +
     '#mt-tip{position:fixed;left:0;bottom:calc(66px + env(safe-area-inset-bottom));z-index:2147483001;height:28px;border-radius:14px;background:#1f2937;color:#fff;font-size:12px;font-weight:600;' +
     'display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;opacity:0;pointer-events:none;will-change:transform,width,opacity}';
+  if (!inApp) {
+    // The app-only rule that hides web payment notices must not reach the web.
+    css.textContent = css.textContent.replace('[data-web-only]{display:none!important}', '') +
+      '#mt-nav{z-index:62}#mt-ai-back{z-index:60}#mt-ai{z-index:61}#mt-tip{z-index:63}' +
+      '@media (max-width:1023px){body.mt-web{padding-bottom:calc(56px + env(safe-area-inset-bottom))}' +
+      'body.mt-web .mt-gen-bar{bottom:calc(56px + env(safe-area-inset-bottom))!important;padding-top:10px!important;padding-bottom:10px!important}}' +
+      '@media (min-width:1024px){#mt-nav,#mt-ai,#mt-ai-back,#mt-tip{display:none!important}}';
+  }
   document.head.appendChild(css);
+
+  // On the web, use this page's generate button or payment dialog; otherwise open the credit page.
+  var paidPaths = ['/ai-calorie-calculator', '/ai-image-generator', '/ai-pet-translator', '/tools/product-detail-studio'];
+  function useNow() {
+    if (inApp) { if (window.manytoolShowPaymentChoices) window.manytoolShowPaymentChoices({ mode: 'use' }); return; }
+    var generate = document.querySelector('button[data-manytool-image-generate]');
+    if (generate) { if (!generate.disabled) generate.click(); else generate.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    var path = location.pathname.replace(/\/$/, '');
+    var paid = paidPaths.indexOf(path) >= 0 || Object.values(window.manytoolAiCatalog || {}).some(function (p) { return p.paths && p.paths.indexOf(path) >= 0; });
+    if (paid && window.manytoolShowPaymentChoices) window.manytoolShowPaymentChoices({ mode: 'use' });
+    else location.href = '/credits/';
+  }
+  function charge() {
+    if (!inApp) location.href = '/credits/';
+    else if (window.manytoolShowPaymentChoices) window.manytoolShowPaymentChoices({ mode: 'charge' });
+  }
 
   var icons = {
     home: '<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>',
@@ -73,8 +99,8 @@
     { key: 'tools', label: T.tools, run: function () { location.href = '/tools/'; /* no translated tools index yet: open the shared one (never a 404) */ } },
     { key: 'ai', label: T.ai, run: function () { toggleAi(); } },
     // Credits only: 사용하기 shows this page's AI credit cost; 충전하기 opens the credit top-up dialog (never NicePay / single purchase).
-    { key: 'pay', label: T.pay, cls: 'mt-pay', run: function () { if (window.manytoolShowPaymentChoices) window.manytoolShowPaymentChoices({ mode: 'use' }); } },
-    { key: 'charge', label: T.charge, cls: 'mt-charge', run: function () { if (window.manytoolShowPaymentChoices) window.manytoolShowPaymentChoices({ mode: 'charge' }); } }
+    { key: 'pay', label: T.pay, cls: 'mt-pay', run: useNow },
+    { key: 'charge', label: T.charge, cls: 'mt-charge', run: charge }
   ];
 
   var aiToolsKo = [
@@ -107,11 +133,13 @@
   }
 
   function mount() {
-    document.body.classList.add('mt-app');
-    // No ads or ad placeholders inside the app (they are web-only).
-    var adCss = document.createElement('style');
-    adCss.textContent = 'section[aria-label$="광고"],section[aria-label$=" AD"],section[aria-label="AD"],section[aria-label$="広告"],section[aria-label$="广告"],.ezoic-ad-slot,.adsterra-banner,.adsterra-rail,[data-adsterra-placement],[data-adsterra-rail]{display:none!important}';
-    document.head.appendChild(adCss);
+    document.body.classList.add(inApp ? 'mt-app' : 'mt-web');
+    if (inApp) {
+      // No ads or ad placeholders inside the app (they are web-only).
+      var adCss = document.createElement('style');
+      adCss.textContent = 'section[aria-label$="광고"],section[aria-label$=" AD"],section[aria-label="AD"],section[aria-label$="広告"],section[aria-label$="广告"],.ezoic-ad-slot,.adsterra-banner,.adsterra-rail,[data-adsterra-placement],[data-adsterra-rail]{display:none!important}';
+      document.head.appendChild(adCss);
+    }
     var nav = document.createElement('nav'); nav.id = 'mt-nav'; nav.setAttribute('aria-label', T.menu);
     var tip = document.createElement('div'); tip.id = 'mt-tip'; tip.setAttribute('aria-hidden', 'true');
     var x = 0, w = 60, sc = 1, op = 0, hideTimer = 0, shown = false;

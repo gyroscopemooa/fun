@@ -7,7 +7,6 @@ import SiteProviders from '../components/providers/SiteProviders';
 import globalCssUrl from '../styles/global.css?url';
 import AiPriceNotice from '../components/AiPriceNotice.astro';
 import {publicAiCatalog} from '../../shared/ai-products.js';
-import AiQuickBar from '../components/AiQuickBar.astro';
 import { createTranslator, detectLocale, hasTranslation, localeCodes, seoLocaleCodes, stripLocale, withLocalePath } from '../lib/i18n';
 import { localizedHrefOrOriginal } from '../lib/locale-routes';
 
@@ -302,7 +301,7 @@ const isDisabledSidebarLink = (href: string) => disabledSidebarPaths.has((href.r
     <script is:inline define:vars={{aiCatalog:publicAiCatalog()}}>window.manytoolAiCatalog=aiCatalog;</script>
     <script is:inline src="/choices-dialog.js?v=web-single-002"></script>
     <script is:inline src="/acct-bar.js?v=2"></script>
-    <script is:inline defer src="/app-nav.js?v=4"></script>
+    <script is:inline defer src="/app-nav.js?v=5"></script>
     <script is:inline data-cfasync="false" src="https://cmp.gatekeeperconsent.com/min.js"></script>
     <script is:inline data-cfasync="false" src="https://the.gatekeeperconsent.com/cmp.min.js"></script>
     <script is:inline async src="//www.ezojs.com/ezoic/sa.min.js"></script>
@@ -500,8 +499,6 @@ const isDisabledSidebarLink = (href: string) => disabledSidebarPaths.has((href.r
       {!simple && <AdSense slotName="글로벌 본문 하단" />}
       {!simple && <EzoicPlacements />}
     </div>
-
-    <AiQuickBar />
 
     <script is:inline define:vars={{ apiBase, locale, donateText: sidebarText }}>
       const sidebarEl = document.getElementById('manytool-sidebar');
