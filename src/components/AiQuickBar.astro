@@ -1,5 +1,5 @@
 ---
-// 모바일/앱 하단 퀵바: AI 도구 버튼을 누르면 바 위로 목록이 펼쳐진다.
+// 모바일 하단 탭바: AI 도구 탭을 누르면 앱처럼 바텀시트가 올라온다.
 const ic = {
   home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   apps: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
@@ -32,18 +32,38 @@ const items = [
   { href: '/ai-manseryeok', icon: 'moon', label: 'AI 만세력' },
   { href: '/ai-search', icon: 'search', label: 'AI 검색' },
 ];
+const path = Astro.url.pathname.replace(/\/+$/, '') || '/';
+const tabs = [
+  { href: '/', icon: 'home', label: '홈', active: path === '/' },
+  { href: '/tools', icon: 'tools', label: '전체 도구', active: path === '/tools' },
+  { href: '/account/', icon: 'user', label: '내 계정', active: path === '/account' },
+];
+const onAi = items.some((i) => path === i.href);
 ---
 
 <div id="ai-quickbar" class="aqb" data-open="false">
   <button type="button" class="aqb-scrim" aria-label="닫기" tabindex="-1"></button>
-  <div class="aqb-sheet" id="aqb-sheet" role="menu" aria-label="AI 도구 목록" hidden>
-    {items.map((i) => <a role="menuitem" href={i.href}><i class="aqb-ic" aria-hidden="true"><svg viewBox="0 0 24 24" set:html={ic[i.icon]} /></i><em>{i.label}</em><span aria-hidden="true">›</span></a>)}
+  <div class="aqb-sheet" id="aqb-sheet" role="dialog" aria-modal="true" aria-labelledby="aqb-title" inert>
+    <div class="aqb-grab">
+      <span class="aqb-handle" aria-hidden="true"></span>
+      <div class="aqb-head">
+        <strong id="aqb-title">AI 도구</strong>
+        <button type="button" class="aqb-close" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+      </div>
+    </div>
+    <div class="aqb-grid">
+      {items.map((i, n) => (
+        <a href={i.href} aria-label={i.label} aria-current={path === i.href ? 'page' : undefined}>
+          <i class={`aqb-ic aqb-c${n % 6}`} aria-hidden="true"><svg viewBox="0 0 24 24" set:html={ic[i.icon]} /></i>
+          <em>{i.label.replace(/^AI /, '')}</em>
+        </a>
+      ))}
+    </div>
   </div>
   <nav class="aqb-bar" aria-label="빠른 메뉴">
-    <a href="/"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ic.home} /><small>홈</small></a>
-    <button type="button" id="aqb-toggle" aria-expanded="false" aria-controls="aqb-sheet" class="aqb-main"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ic.apps} /><small>AI 도구</small><b aria-hidden="true">⌃</b></button>
-    <a href="/tools"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ic.tools} /><small>전체 도구</small></a>
-    <a href="/account/"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ic.user} /><small>내 계정</small></a>
+    <a href={tabs[0].href} class="aqb-tab" aria-current={tabs[0].active ? 'page' : undefined}><span><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ic[tabs[0].icon]} /></span><small>{tabs[0].label}</small></a>
+    <button type="button" id="aqb-toggle" aria-expanded="false" aria-controls="aqb-sheet" class:list={['aqb-tab', 'aqb-main', { 'aqb-on': onAi }]}><span><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ic.apps} /></span><small>AI 도구</small></button>
+    {tabs.slice(1).map((t) => <a href={t.href} class="aqb-tab" aria-current={t.active ? 'page' : undefined}><span><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ic[t.icon]} /></span><small>{t.label}</small></a>)}
   </nav>
 </div>
 
@@ -51,42 +71,63 @@ const items = [
   .aqb { display: none; }
   @media (max-width: 1023px) {
     .aqb { display: block; }
-    body { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+    body { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+    html:has(.aqb[data-open="true"]) { overflow: hidden; }
   }
-  .aqb-scrim { position: fixed; inset: 0; z-index: 60; border: 0; background: rgba(15,23,42,.28); opacity: 0; pointer-events: none; transition: opacity .2s; }
-  .aqb[data-open="true"] .aqb-scrim { opacity: 1; pointer-events: auto; }
+  .aqb a, .aqb button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .aqb svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
   .aqb-bar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 62;
-    display: grid; grid-template-columns: 1fr 1.5fr 1fr 1fr; gap: 4px; align-items: center;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-    background: rgba(255,255,255,.88); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-    border-top: 1px solid rgba(15,23,42,.08);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(255,255,255,.94); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid rgba(15,23,42,.07);
   }
-  .aqb-bar a, .aqb-bar button {
-    height: 50px; border: 0; border-radius: 14px; background: transparent; color: #475569;
-    font: 600 11px/1 inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; position: relative;
+  .aqb-tab {
+    height: 54px; border: 0; background: transparent; padding: 0; color: #8b95a1; text-decoration: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; user-select: none;
   }
-  .aqb-bar svg, .aqb-ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .aqb-bar small { font-size: 11px; font-weight: 600; }
-  .aqb-bar .aqb-main b { position: absolute; top: 4px; right: 10px; }
-  .aqb-ic { width: 32px; height: 32px; border-radius: 10px; background: #eef2ff; color: #4f46e5; display: inline-flex; align-items: center; justify-content: center; margin-right: 10px; flex: none; }
-  .aqb-ic svg { width: 18px; height: 18px; }
-  .aqb-sheet a em { font-style: normal; flex: 1; }
-  .aqb-bar .aqb-main { background: #0f172a; color: #fff; }
-  .aqb-bar .aqb-main b { display: inline-block; transition: transform .2s; font-size: 12px; }
-  .aqb[data-open="true"] .aqb-main b { transform: rotate(180deg); }
+  .aqb-tab > span { width: 56px; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center; transition: background-color .2s, transform .12s; }
+  .aqb-tab svg { width: 23px; height: 23px; }
+  .aqb-tab small { font-size: 11px; line-height: 1.2; font-weight: 600; }
+  .aqb-tab:active > span { transform: scale(.9); background: #f1f5f9; }
+  .aqb-tab[aria-current="page"], .aqb-tab.aqb-on { color: #0f172a; }
+  .aqb-tab[aria-current="page"] > span { background: #e0f2fe; color: #0284c7; }
+  .aqb-tab[aria-current="page"] small, .aqb-tab.aqb-on small { font-weight: 800; }
+  .aqb-main > span, .aqb-main:active > span { background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #fff; box-shadow: 0 4px 12px rgba(59,130,246,.35); }
+
+  .aqb-scrim { position: fixed; inset: 0; z-index: 61; border: 0; background: rgba(15,23,42,.45); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .aqb[data-open="true"] .aqb-scrim { opacity: 1; pointer-events: auto; }
   .aqb-sheet {
-    position: fixed; left: 10px; right: 10px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 61;
-    max-height: 60vh; overflow-y: auto; padding: 6px; border-radius: 20px;
-    background: #fff; box-shadow: 0 16px 40px rgba(15,23,42,.18); border: 1px solid rgba(15,23,42,.06);
-    transform-origin: bottom center; animation: aqb-up .18s ease-out;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 63; margin: 0 auto; max-width: 560px;
+    max-height: 82dvh; overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 12px calc(20px + env(safe-area-inset-bottom));
+    background: #fff; border-radius: 28px 28px 0 0; box-shadow: 0 -12px 40px rgba(15,23,42,.18);
+    transform: translateY(105%); visibility: hidden;
+    transition: transform .32s cubic-bezier(.22,1,.36,1), visibility 0s .32s;
   }
-  .aqb-sheet[hidden] { display: none; }
-  .aqb-sheet a { display: flex; justify-content: space-between; align-items: center; padding: 13px 14px; border-radius: 12px; color: #0f172a; font-size: 14px; font-weight: 600; text-decoration: none; }
-  .aqb-sheet a:active { background: #f1f5f9; }
-  .aqb-sheet a span { color: #94a3b8; }
-  @keyframes aqb-up { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
-  @media (prefers-color-scheme: dark) { .aqb-bar, .aqb-sheet { background: rgba(15,23,42,.92); } .aqb-bar a, .aqb-bar button { color: #cbd5e1; } .aqb-bar .aqb-main { background: #fff; color: #0f172a; } .aqb-sheet a { color: #f1f5f9; } }
+  .aqb[data-open="true"] .aqb-sheet { transform: none; visibility: visible; transition: transform .32s cubic-bezier(.22,1,.36,1); }
+  .aqb-grab { position: sticky; top: 0; z-index: 1; background: #fff; padding-top: 10px; touch-action: none; }
+  .aqb-handle { display: block; width: 40px; height: 5px; margin: 0 auto; border-radius: 3px; background: #e2e8f0; }
+  .aqb-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 4px 12px 8px; }
+  .aqb-head strong { font-size: 18px; font-weight: 800; color: #0f172a; }
+  .aqb-close { width: 34px; height: 34px; border: 0; border-radius: 50%; background: #f1f5f9; color: #64748b; display: flex; align-items: center; justify-content: center; }
+  .aqb-close svg { width: 18px; height: 18px; }
+  .aqb-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 2px; }
+  .aqb-grid a { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 2px; border-radius: 16px; color: #334155; text-align: center; text-decoration: none; }
+  .aqb-grid a:active { background: #f1f5f9; }
+  .aqb-grid a[aria-current="page"] { background: #f0f9ff; }
+  .aqb-grid em { font-style: normal; font-size: 11.5px; line-height: 1.3; font-weight: 600; word-break: keep-all; }
+  .aqb-ic { width: 54px; height: 54px; border-radius: 18px; display: flex; align-items: center; justify-content: center; }
+  .aqb-ic svg { width: 25px; height: 25px; }
+  .aqb-c0 { background: #e0f2fe; color: #0284c7; }
+  .aqb-c1 { background: #ede9fe; color: #7c3aed; }
+  .aqb-c2 { background: #dcfce7; color: #16a34a; }
+  .aqb-c3 { background: #ffedd5; color: #ea580c; }
+  .aqb-c4 { background: #fce7f3; color: #db2777; }
+  .aqb-c5 { background: #e0e7ff; color: #4f46e5; }
+  @media (prefers-reduced-motion: reduce) { .aqb-sheet, .aqb-scrim, .aqb-tab > span { transition: none !important; } }
 </style>
 
 <script>
@@ -95,13 +136,39 @@ const items = [
   if (/ManytoolAndroid/i.test(navigator.userAgent)) root?.remove();
   const toggle = document.getElementById('aqb-toggle');
   const sheet = document.getElementById('aqb-sheet');
+  const grab = root?.querySelector<HTMLElement>('.aqb-grab');
   const set = (open: boolean) => {
     if (!root || !toggle || !sheet) return;
+    const was = root.dataset.open === 'true';
     root.dataset.open = String(open);
     toggle.setAttribute('aria-expanded', String(open));
-    sheet.hidden = !open;
+    sheet.inert = !open;
+    sheet.style.transform = '';
+    if (open) { sheet.scrollTop = 0; sheet.querySelector<HTMLElement>('.aqb-close')?.focus({ preventScroll: true }); }
+    else if (was) toggle.focus({ preventScroll: true });
   };
   toggle?.addEventListener('click', () => set(root?.dataset.open !== 'true'));
   root?.querySelector('.aqb-scrim')?.addEventListener('click', () => set(false));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
+  root?.querySelector('.aqb-close')?.addEventListener('click', () => set(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root?.dataset.open === 'true') set(false); });
+  // Drag the handle down to dismiss, like a native bottom sheet.
+  let startY: number | null = null;
+  grab?.addEventListener('pointerdown', (e) => {
+    if ((e.target as Element).closest('button')) return;
+    startY = e.clientY;
+    grab.setPointerCapture(e.pointerId);
+    if (sheet) sheet.style.transition = 'none';
+  });
+  grab?.addEventListener('pointermove', (e) => {
+    if (startY !== null && sheet) sheet.style.transform = `translateY(${Math.max(0, e.clientY - startY)}px)`;
+  });
+  const release = (e: PointerEvent) => {
+    if (startY === null || !sheet) return;
+    const moved = e.clientY - startY;
+    startY = null;
+    sheet.style.transition = '';
+    if (moved > 80) set(false); else sheet.style.transform = '';
+  };
+  grab?.addEventListener('pointerup', release);
+  grab?.addEventListener('pointercancel', release);
 </script>

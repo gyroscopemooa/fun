@@ -2,7 +2,8 @@
 export function initHomeCarousels(rows: HTMLElement[]) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const toggle = document.querySelector<HTMLButtonElement>('#home-motion-toggle');
-  let paused = motion.matches;
+  // Phones and tablets swipe the rows themselves, like an app; only desktop auto-scrolls.
+  let paused = motion.matches || matchMedia('(max-width: 1023px)').matches;
   const states = rows.map(row => {
     const track = row.querySelector<HTMLElement>('[data-track]')!;
     let width = 0, fraction = 0, hover = false, touching = false, focused = false, visible = false, resumeAt = 0;
