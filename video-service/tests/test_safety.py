@@ -4,7 +4,7 @@ import socket
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'container'))
-from safety import validate_url,public_ip,install_network_guard
+from safety import validate_url,public_ip,install_network_guard,is_youtube_host
 
 class SafetyTests(unittest.TestCase):
     def test_twitter_post_urls(self):
@@ -70,6 +70,20 @@ class SafetyTests(unittest.TestCase):
             with self.assertRaises(OSError):socket.getaddrinfo('public-looking.example',443)
             with socket.socket() as client:
                 with self.assertRaises(OSError):client.connect(('169.254.169.254',80))
+        finally:
+            socket.getaddrinfo=original_resolve;socket.socket.connect=original_connect;socket.socket.connect_ex=original_connect_ex
+    def test_play_app_youtube_network_guard(self):
+        original_resolve=socket.getaddrinfo
+        original_connect=socket.socket.connect
+        original_connect_ex=socket.socket.connect_ex
+        try:
+            socket.getaddrinfo=lambda *a,**k:[(socket.AF_INET,socket.SOCK_STREAM,6,'',('1.1.1.1',443))]
+            install_network_guard(block_youtube=True)
+            for host in ('www.youtube.com','youtu.be.','r1.googlevideo.com','www.youtube-nocookie.com','i.ytimg.com',b'www.youtube.com'):
+                self.assertTrue(is_youtube_host(host))
+                with self.assertRaises(OSError):socket.getaddrinfo(host,443)
+            self.assertFalse(is_youtube_host('youtube.com.example.com'))
+            self.assertTrue(socket.getaddrinfo('example.com',443))
         finally:
             socket.getaddrinfo=original_resolve;socket.socket.connect=original_connect;socket.socket.connect_ex=original_connect_ex
     def test_old_soop_domain(self):

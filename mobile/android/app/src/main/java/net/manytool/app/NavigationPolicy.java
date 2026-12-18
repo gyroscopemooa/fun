@@ -18,10 +18,24 @@ public final class NavigationPolicy {
         } catch (RuntimeException e) { return false; }
     }
     public static boolean isAllowedPage(String value) {
-        if (!isTrusted(value) || isPaymentRequest(value)) return false;
+        if (!isTrusted(value) || isPaymentRequest(value) || isWebOnlyVideoPage(value)) return false;
         try {
             String path = URI.create(value).getPath().replaceAll("/+$", "");
             return !path.contains("\\") && !Arrays.asList(path.split("/")).contains("..") && !Arrays.asList(path.split("/")).contains(".");
+        } catch (RuntimeException e) { return false; }
+    }
+    /** Permanently unavailable in the Play edition, including direct/localized links. */
+    public static boolean isWebOnlyVideoPage(String value) {
+        try {
+            URI u = URI.create(value);
+            String host = String.valueOf(u.getHost()).toLowerCase(Locale.ROOT);
+            if (!isTrusted(value) && !host.equals("manytool.net") && !host.endsWith(".manytool.net")) return false;
+            String path = u.getPath().toLowerCase(Locale.ROOT);
+            for (String segment : path.split("/")) {
+                String slug = segment.replaceFirst("\\.html$", "");
+                if (slug.equals("youtube-downloader") || slug.equals("youtube-shorts-downloader")) return true;
+            }
+            return false;
         } catch (RuntimeException e) { return false; }
     }
     public static boolean isPaymentRequest(String value) {
@@ -51,11 +65,11 @@ public final class NavigationPolicy {
         try {
             URI u = URI.create(value);
             return "https".equalsIgnoreCase(u.getScheme()) && u.getHost()!=null && u.getUserInfo()==null
-                && (u.getPort()==-1 || u.getPort()==443) && !isTrusted(value) && !isPaymentRequest(value);
+                && (u.getPort()==-1 || u.getPort()==443) && !isTrusted(value) && !isPaymentRequest(value) && !isWebOnlyVideoPage(value);
         } catch (RuntimeException e) { return false; }
     }
     public static boolean isPublicDownload(String value) {
-        if (isPaymentRequest(value)) return false;
+        if (isPaymentRequest(value) || isWebOnlyVideoPage(value)) return false;
         if (isTrusted(value)) return true;
         try {
             URI u=URI.create(value);

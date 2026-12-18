@@ -1,4 +1,7 @@
 import { initHomeCarousels } from './home-carousel';
+import { isPlayApp, isPlayVideoWebOnlyPath } from '../../shared/play-video-policy.js';
+const app = isPlayApp(navigator.userAgent);
+if (app) document.querySelectorAll<HTMLElement>('[data-play-web-only]').forEach(element => element.remove());
 const rows = [...document.querySelectorAll<HTMLElement>('[data-slider]')];
 const search = document.querySelector<HTMLInputElement>('#tool-search');
 const searchPanel = document.querySelector<HTMLElement>('#home-search-results');
@@ -9,7 +12,7 @@ const favoriteEmpty = document.querySelector<HTMLElement>('#favorite-empty');
 const favoriteFilter = document.querySelector<HTMLButtonElement>('#favorite-filter-button');
 const storageKey = 'manytool.home.favorites';
 const readFavorites = (): string[] => {
-  try { const value = JSON.parse(localStorage.getItem(storageKey) || '[]'); return Array.isArray(value) ? value.filter(v => typeof v === 'string') : []; } catch { return []; }
+  try { const value = JSON.parse(localStorage.getItem(storageKey) || '[]'); return Array.isArray(value) ? value.filter(v => typeof v === 'string' && (!app || !isPlayVideoWebOnlyPath(v))) : []; } catch { return []; }
 };
 let activeTab = 'all', favoriteOnly = false;
 const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');

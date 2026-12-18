@@ -294,7 +294,7 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String url=r.getUrl().toString();
                 if (!r.isForMainFrame() && NavigationPolicy.isToolCreditRequest(url, r.getMethod())) return null;
-                if (NavigationPolicy.isPaymentRequest(url) || (r.isForMainFrame() && !NavigationPolicy.isAllowedPage(url)))
+                if (NavigationPolicy.isPaymentRequest(url) || NavigationPolicy.isWebOnlyVideoPage(url) || (r.isForMainFrame() && !NavigationPolicy.isAllowedPage(url)))
                     return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked in development shell", java.util.Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
                 return null;
             }
@@ -476,10 +476,12 @@ public class MainActivity extends Activity {
         }
         if (!NavigationPolicy.isPublicDownload(url)) { message("파일 저장 준비 중", "이 개발판은 매니툴의 공개 HTTPS 파일과 화면에서 생성한 작은 파일만 저장합니다."); return; }
         downloadBusy=true;
+        final String appUserAgent = web.getSettings().getUserAgentString();
         io.execute(() -> {
             byte[] bytes=null;
             try {
                 HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
+                c.setRequestProperty("User-Agent", appUserAgent);
                 c.setInstanceFollowRedirects(false); c.setConnectTimeout(10000); c.setReadTimeout(15000);
                 try {
                     if(c.getResponseCode()!=200 || c.getContentLengthLong()>LIMIT) throw new IOException();

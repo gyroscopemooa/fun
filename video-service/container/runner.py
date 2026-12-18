@@ -118,7 +118,7 @@ if __name__=='__main__':
         payload=json.loads(sys.stdin.read(4096))
         url=validate_url(payload.get('url'),payload.get('platform'))
         directory=Path(sys.argv[1]).resolve()
-        install_network_guard()
+        install_network_guard(block_youtube=payload.get('app') is True)
         result=download_direct(url,directory) if payload['platform']=='direct' else download_platform(url,directory)
         result=apply_watermark(directory,result)
         emit({'status':'ready',**result})

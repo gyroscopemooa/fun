@@ -8,7 +8,13 @@ public final class PolicyTest {
         check(NavigationPolicy.isAllowedPage("https://manytool.net/photo-to-document/?source=app"),"OCR");
         check(!NavigationPolicy.isAllowedPage("https://manytool.net/credits/"),"credit UI off");
         check(NavigationPolicy.isAllowedPage("https://manytool.net/ai-id-photo/"),"AI screen available, checkout separately blocked");
-        check(NavigationPolicy.isAllowedPage("https://manytool.net/instagram-video-downloader/"),"all web tool screens");
+        check(NavigationPolicy.isAllowedPage("https://manytool.net/instagram-video-downloader/"),"other video tool");
+        check(NavigationPolicy.isAllowedPage("https://manytool.net/video-download-tools/"),"other video catalog");
+        check(!NavigationPolicy.isAllowedPage("https://manytool.net/youtube-downloader/"),"YouTube download blocked");
+        check(!NavigationPolicy.isAllowedPage("https://manytool.net/en/youtube-shorts-downloader/?ref=old"),"localized Shorts blocked");
+        check(!NavigationPolicy.isAllowedPage("https://manytool.net/%79outube-downloader.html"),"encoded YouTube blocked");
+        check(!NavigationPolicy.isExternalPage("https://www.manytool.net/youtube-downloader/"),"no external bypass");
+        check(!NavigationPolicy.isPublicDownload("https://manytool.net/youtube-downloader/"),"no download bypass");
         check(!NavigationPolicy.isTrusted("https://manytool.net.evil.test/image-cropper/"),"host suffix");
         check(!NavigationPolicy.isTrusted("https://manytool.net@evil.test/image-cropper/"),"userinfo spoof");
         check(!NavigationPolicy.isTrusted("https://u:pass@manytool.net/image-cropper/"),"no credentials");
