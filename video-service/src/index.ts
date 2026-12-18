@@ -1,4 +1,5 @@
 import { Container } from '@cloudflare/containers';
+import { isPlayApp, isPlayVideoPayloadForbidden } from '../../shared/play-video-policy.js';
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
@@ -55,6 +56,9 @@ async function boundedBody(request: Request): Promise<string> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const userAgent = request.headers.get('User-Agent') || '';
+    // Older Android releases use Dalvik's default UA when saving a native file.
+    const app = isPlayApp(userAgent) || /^Dalvik\//i.test(userAgent);
     const path = url.pathname.replace(/^\/api\/video(?=\/|$)/, '');
     if (request.method === 'GET' && path === '/health') return json({ ready: true, maxBytes: 314572800, maxDuration: 1800, retentionMinutes: 10 });
     const isCreate = request.method === 'POST' && path === '/jobs';
@@ -73,10 +77,11 @@ export default {
         body = await boundedBody(request);
         const value = JSON.parse(body);
         if (!value || typeof value.url !== 'string' || typeof value.platform !== 'string') throw new Error('Invalid payload');
+        if (app && isPlayVideoPayloadForbidden(value)) return json({ error: '이 영상 다운로드 기능은 Android 앱에서 제공하지 않습니다.' }, 403);
       } catch { return json({ error: '올바른 영상 링크를 입력해주세요.' }, 400); }
     }
     try {
-      const upstream = new Request(`http://container${path}`, { method: request.method, headers: { 'Content-Type': 'application/json' }, body });
+      const upstream = new Request(`http://container${path}`, { method: request.method, headers: { 'Content-Type': 'application/json', 'X-Manytool-Client': app ? 'android' : 'web' }, body });
       const response = await env.VIDEO.getByName('downloads-v1').fetch(upstream);
       const headers = new Headers(response.headers);
       headers.set('Cache-Control', 'no-store');

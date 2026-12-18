@@ -8,6 +8,12 @@ MAX_DURATION = 30 * 60
 PLATFORMS = {'twitter', 'youtube', 'youtube-shorts', 'tiktok', 'instagram', 'instagram-reels', 'chzzk', 'chzzk-clips', 'soop', 'soop-clips', 'soop-catch', 'vimeo', 'twitch', 'twitch-clips', 'naver-tv', 'dailymotion', 'direct'}
 
 
+def is_youtube_host(value):
+    domain = (value.decode('ascii','ignore') if isinstance(value, bytes) else value or '').lower().rstrip('.')
+    return any(domain == suffix or domain.endswith('.' + suffix)
+               for suffix in ('youtube.com','youtu.be','googlevideo.com','youtube-nocookie.com','ytimg.com'))
+
+
 def public_ip(value):
     try:
         ip = ipaddress.ip_address(value.split('%')[0])
@@ -91,12 +97,13 @@ def validate_url(value, platform):
     return value
 
 
-def install_network_guard():
+def install_network_guard(block_youtube=False):
     """Reject private destinations at DNS resolution AND connection, including redirects."""
     original_resolve = socket.getaddrinfo
     original_connect = socket.socket.connect
     original_connect_ex = socket.socket.connect_ex
     def resolve(host, port, *args, **kwargs):
+        if block_youtube and is_youtube_host(host): raise OSError('YouTube video downloads are not available in the Android app')
         if int(port) not in (80,443): raise OSError('Blocked destination port')
         answers = original_resolve(host, port, *args, **kwargs)
         if not answers or any(not public_ip(answer[4][0]) for answer in answers):

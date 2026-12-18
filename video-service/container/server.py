@@ -12,7 +12,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from safety import MAX_BYTES, PLATFORMS, validate_url
+from safety import MAX_BYTES, PLATFORMS, validate_url, is_youtube_host
 
 ROOT=Path(os.environ.get('VIDEO_TEMP_DIR',str(Path(tempfile.gettempdir())/'manytool-video'))).resolve()
 ROOT.mkdir(parents=True,exist_ok=True)
@@ -101,6 +101,9 @@ class Handler(BaseHTTPRequestHandler):
             data=json.loads(self.rfile.read(size))
             if not isinstance(data,dict):raise ValueError('올바른 요청을 보내주세요.')
             url=validate_url(data.get('url'),data.get('platform'))
+            app=self.headers.get('X-Manytool-Client')=='android'
+            if app and (data['platform'] in ('youtube','youtube-shorts') or is_youtube_host(urlsplit(url).hostname)):
+                return self.reply(403,{'error':'이 영상 다운로드 기능은 Android 앱에서 제공하지 않습니다.'})
         except (ValueError,TypeError):return self.reply(400,{'error':'지원되는 서비스의 HTTPS 영상 단건 링크를 입력해주세요.'})
         clean()
         with LOCK:
@@ -111,8 +114,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(429,{'error':'임시 저장 공간이 사용 중입니다. 잠시 후 다시 시도해주세요.'})
             token=secrets.token_urlsafe(32)
             directory=ROOT/token;directory.mkdir()
-            JOBS[token]={'state':'processing','directory':directory,'expires':time.time()+TIMEOUT+TTL}
-            threading.Thread(target=perform,args=(token,{'url':url,'platform':data['platform']}),daemon=True).start()
+            JOBS[token]={'state':'processing','directory':directory,'expires':time.time()+TIMEOUT+TTL,'app':app}
+            threading.Thread(target=perform,args=(token,{'url':url,'platform':data['platform'],'app':app}),daemon=True).start()
         self.reply(202,{'id':token,'state':'processing','pollAfter':3})
     def do_GET(self):
         path=urlsplit(self.path).path
@@ -123,6 +126,10 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             job=JOBS.get(match[1])
             if not job:return self.reply(404,{'error':'작업이 만료되었거나 서버가 다시 시작되었습니다. 링크를 다시 입력해주세요.'})
+            # App requests cannot read jobs created by a web browser, including
+            # legacy jobs whose source platform is unknown.
+            if self.headers.get('X-Manytool-Client')=='android' and not job.get('app'):
+                return self.reply(403,{'error':'앱에서 생성한 작업만 이용할 수 있습니다.'})
             if not match[2]:
                 data={k:job[k] for k in ('state','title','size','extension','duration','message') if k in job}
                 data['expiresAt']=int(job['expires']*1000)
