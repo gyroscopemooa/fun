@@ -841,7 +841,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const promptInputRef = useRef<HTMLInputElement | null>(null);
   const generationInFlight = useRef(false);
-  const inAndroidPlayTest = typeof navigator !== 'undefined' && navigator.userAgent.includes('ManytoolPlayTest/1');
+  const inAndroidPlayTest = typeof navigator !== 'undefined' && /ManytoolPlay(Test|Credits)\/1/.test(navigator.userAgent);
 
   const activeContent = modeContentMap[mode];
   const activeUserInput = userInputs[mode] ?? '';

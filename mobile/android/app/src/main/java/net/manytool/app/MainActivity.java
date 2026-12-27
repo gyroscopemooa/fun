@@ -232,6 +232,7 @@ public class MainActivity extends Activity {
         s.setSafeBrowsingEnabled(true); s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(true); s.setGeolocationEnabled(false); s.setMediaPlaybackRequiresUserGesture(true);
         s.setUserAgentString(s.getUserAgentString() + " ManytoolAndroidDev/0.1"
+            + " ManytoolPlayCredits/1"
             + (BuildConfig.PLAY_BILLING_TEST ? " ManytoolPlayTest/1" : ""));
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebChromeClient(new WebChromeClient() {
@@ -442,7 +443,7 @@ public class MainActivity extends Activity {
     /** Reflect the native-only session in the embedded site's header without exposing account data to JavaScript. */
     private void syncNativeAccountState(WebView target) {
         if(target == null || target != web) return;
-        if (BuildConfig.PLAY_BILLING_TEST && "https://api.manytool.net".equals(AppAccount.API)) {
+        if (AppFeatures.PLAY_CREDITS_ENTRY_ENABLED && "https://api.manytool.net".equals(AppAccount.API)) {
             String session = account.currentSessionToken();
             String cookie = session == null ? "manytool_credit_session=; Max-Age=0" : "manytool_credit_session=" + session;
             CookieManager.getInstance().setCookie(AppAccount.API, cookie + "; Path=/; Secure; HttpOnly; SameSite=Lax");

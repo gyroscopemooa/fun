@@ -35,8 +35,11 @@ export function createPostgresPlayPublisher({ file, packageName, fetcher = fetch
 export function installPostgresPlayRoutes(app, { store, origin, env = process.env, publisher }) {
   const testers = new Set((env.PLAY_INTERNAL_TEST_EMAILS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean));
   const secret = env.PLAY_ACCOUNT_BINDING_SECRET ?? '';
-  const configured = Boolean(env.PLAY_SERVICE_ACCOUNT_FILE && env.PLAY_PACKAGE_NAME === 'net.manytool.app' && secret.length >= 32 && testers.size);
-  const enabled = configured && env.PLAY_INTERNAL_TEST_ENABLED === 'true';
+  const configured = Boolean(env.PLAY_SERVICE_ACCOUNT_FILE && env.PLAY_PACKAGE_NAME === 'net.manytool.app' && secret.length >= 32);
+  const testEnabled = configured && testers.size > 0 && env.PLAY_INTERNAL_TEST_ENABLED === 'true';
+  // General sales: real purchases into the real wallet. Allow-listed testers always stay on the test wallet.
+  const salesEnabled = configured && env.PLAY_SALES_ENABLED === 'true';
+  const enabled = testEnabled || salesEnabled;
   const ledger = new PostgresPlayLedger(store);
   const client = publisher ?? (enabled ? createPostgresPlayPublisher({ file: env.PLAY_SERVICE_ACCOUNT_FILE, packageName: env.PLAY_PACKAGE_NAME }) : null);
   const binding = email => createHmac('sha256', secret).update(`manytool-play:${email}`).digest('hex');
@@ -48,21 +51,28 @@ export function installPostgresPlayRoutes(app, { store, origin, env = process.en
     if (req.headers.origin !== origin) return res.status(403).json({ error: '허용되지 않은 요청입니다.' });
     try {
       const email = await store.authenticate(sessionToken(req));
-      await action(req, res, email, enabled && testers.has(email));
+      const isTester = testEnabled && testers.has(email);
+      // A tester address never buys or spends for real, even while test mode is off.
+      await action(req, res, email, isTester, salesEnabled && !testers.has(email));
     } catch (error) {
       if (!error.status) console.error('[credits/play] request failed', error.name);
       res.status(error.status ?? 503).json({ error: error.status ? error.message : 'Google Play 구매를 처리하지 못했습니다.' });
     }
   };
 
-  app.get('/credits/play/catalog', authenticated(async (_req, res, email, isTester) => {
-    res.json({ enabled: isTester && canStartPurchase(), recoveryAvailable: isTester, accountBinding: isTester ? binding(email) : '',
-      products: isTester ? Array.from(products, ([productId, credits]) => ({ productId, credits })) : [],
+  app.get('/credits/play/catalog', authenticated(async (_req, res, email, isTester, isBuyer) => {
+    const allowed = isTester || isBuyer;
+    // Image generation costs 5 credits, so the 1-credit pack is not offered for real money.
+    const offered = Array.from(products, ([productId, credits]) => ({ productId, credits }))
+      .filter(({ credits }) => isTester || credits >= 5);
+    res.json({ enabled: allowed && canStartPurchase(), recoveryAvailable: allowed, accountBinding: allowed ? binding(email) : '',
+      products: allowed ? offered : [],
       testOnly: isTester, balance: await store.balance(isTester ? playTestWallet(email) : email) });
   }));
 
-  app.post('/credits/play/verify', authenticated(async (req, res, email, isTester) => {
-    if (!isTester || !client) throw fail('Google Play 테스트 구매는 준비 중입니다.', 503);
+  app.post('/credits/play/verify', authenticated(async (req, res, email, isTester, isBuyer) => {
+    if (!(isTester || isBuyer) || !client) throw fail('Google Play 구매는 준비 중입니다.', 503);
+    const wallet = isTester ? playTestWallet(email) : email;
     await store.rateLimit(`play:${email}`, 30, 600000);
     const { productId, purchaseToken } = req.body ?? {};
     const count = products.get(productId);
@@ -81,9 +91,9 @@ export function installPostgresPlayRoutes(app, { store, origin, env = process.en
     const items = purchase.productLineItem;
     const item = items?.length === 1 ? items[0] : null;
     const offer = item?.productOfferDetails;
-    if (state !== 'PURCHASED' || !purchase.testPurchaseContext || purchase.obfuscatedExternalAccountId !== binding(email)
+    if (state !== 'PURCHASED' || Boolean(purchase.testPurchaseContext) !== isTester || purchase.obfuscatedExternalAccountId !== binding(email)
         || item?.productId !== productId || offer?.quantity !== 1 || offer.refundableQuantity === 0) {
-      throw fail('Google Play 테스트 구매를 확인하지 못했습니다.', 403);
+      throw fail('Google Play 구매를 확인하지 못했습니다.', 403);
     }
     if (!['CONSUMPTION_STATE_YET_TO_BE_CONSUMED', 'CONSUMPTION_STATE_CONSUMED'].includes(offer.consumptionState)) {
       throw fail('구매 처리 상태를 확인하지 못했습니다.', 409);
@@ -91,7 +101,7 @@ export function installPostgresPlayRoutes(app, { store, origin, env = process.en
     if (!existing && offer.consumptionState === 'CONSUMPTION_STATE_CONSUMED') {
       throw fail('이미 처리된 Google Play 구매입니다.', 409);
     }
-    const row = await ledger.grant(purchaseToken, email, productId, count);
+    const row = await ledger.grant(purchaseToken, email, productId, count, wallet);
     if (row.voided) throw fail('이미 환불된 Google Play 구매입니다.', 409);
     let consumptionPending = !row.consumed;
     if (consumptionPending) {
@@ -101,7 +111,7 @@ export function installPostgresPlayRoutes(app, { store, origin, env = process.en
         consumptionPending = false;
       } catch { /* The persisted receipt allows the same token to retry safely. */ }
     }
-    res.json({ balance: await store.balance(playTestWallet(email)), consumptionPending });
+    res.json({ balance: await store.balance(wallet), consumptionPending });
   }));
 
   let reconciling = false;

@@ -10,13 +10,14 @@ export function createPlayTestImageCredits({ store, authenticate, origin, env })
     async charge(req, beforeDebit) {
       if (req.headers.origin !== origin) throw fail('허용되지 않은 요청입니다.', 403);
       const email = await authenticate(req);
-      if (env.PLAY_INTERNAL_TEST_ENABLED !== 'true' || !testers.has(email)) {
-        throw fail('이미지 생성 크레딧 테스트 계정이 아닙니다.', 403);
+      const tester = testers.has(email);
+      if (tester ? env.PLAY_INTERNAL_TEST_ENABLED !== 'true' : env.PLAY_SALES_ENABLED !== 'true') {
+        throw fail('앱 크레딧 결제는 준비 중입니다.', 403);
       }
       const key = req.body?.playTestRequest;
       if (typeof key !== 'string' || !/^[0-9a-f-]{36}$/.test(key)) throw fail('요청 번호가 올바르지 않습니다.', 400);
       beforeDebit?.(email);
-      const wallet = playTestWallet(email);
+      const wallet = tester ? playTestWallet(email) : email;
       const id = 'play-test-image:' + createHash('sha256').update(JSON.stringify([wallet, key])).digest('hex');
       const { rowCount } = await store.query(`
         WITH debit AS (
@@ -24,14 +25,14 @@ export function createPlayTestImageCredits({ store, authenticate, origin, env })
           WHERE email = $2 AND balance >= $3 RETURNING email
         )
         INSERT INTO manytool_credits.ledger (id, email, delta, kind, created)
-        SELECT $1, email, -$3, 'Play 테스트 이미지 생성', $4 FROM debit
+        SELECT $1, email, -$3, '앱 이미지 생성', $4 FROM debit
       `, [id, wallet, cost, Date.now()]);
       if (!rowCount) throw fail('이미지 생성에 5크레딧이 필요합니다. 충전 후 다시 시도해 주세요.', 402);
       return async () => {
         await store.query(`
           WITH refund AS (
             INSERT INTO manytool_credits.ledger (id, email, delta, kind, created)
-            VALUES ($1, $2, $3, 'Play 테스트 이미지 생성 실패 복구', $4)
+            VALUES ($1, $2, $3, '앱 이미지 생성 실패 복구', $4)
             ON CONFLICT DO NOTHING RETURNING 1
           )
           UPDATE manytool_credits.wallets SET balance = balance + $3

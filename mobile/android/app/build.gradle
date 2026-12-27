@@ -14,8 +14,8 @@ android {
         applicationId 'net.manytool.app'
         minSdk 26
         targetSdk 36
-        versionCode 7
-        versionName '0.1.0-internal.7'
+        versionCode 8
+        versionName '1.0.1'
         buildConfigField 'boolean', 'PLAY_BILLING_TEST', playBillingTest.toString()
         buildConfigField 'boolean', 'DEBUG_PRODUCTION_LOGIN', debugProductionLogin.toString()
     }
