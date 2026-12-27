@@ -625,9 +625,8 @@ public class MainActivity extends Activity {
     private void showCredits() {
         if(creditsView!=null || web==null) return;
         creditsPanel=new PlayCreditsPanel(this,new PlayCreditHttpBackend(AppAccount.API,NavigationPolicy.base(),account),this::closeCredits,appEnglish);
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.addView(creditsPanel,new ScrollView.LayoutParams(-1,-1));
-        creditsView=scroll; web.setVisibility(android.view.View.GONE);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        creditsView=creditsPanel; web.setVisibility(android.view.View.GONE);
+        root.addView(creditsPanel,new LinearLayout.LayoutParams(-1,0,1));
     }
     private void closeCredits() {
         if(creditsPanel!=null){creditsPanel.close();creditsPanel=null;}

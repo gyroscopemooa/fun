@@ -35,23 +35,25 @@ public final class PlayCreditsPanel extends LinearLayout implements PlayCreditBi
         LinearLayout header=new LinearLayout(activity); header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=text(t("크레딧 충전","Credit top up"),26,INK,true); title.setGravity(Gravity.CENTER_VERTICAL); header.addView(title,new LinearLayout.LayoutParams(0,dp(64),1));
         TextView closeButton=text("×",28,MUTED,false); closeButton.setGravity(Gravity.CENTER); closeButton.setBackground(round(Color.rgb(236,240,244),22)); closeButton.setOnClickListener(v->close.run()); header.addView(closeButton,square(44));
-        addView(header,lp(-1,64,0,0,0,20));
+        LinearLayout body=new LinearLayout(activity); body.setOrientation(VERTICAL);
+        body.addView(header,lp(-1,64,0,0,0,20));
 
         LinearLayout wallet=card(); wallet.addView(text(t("보유 크레딧","Your credits"),13,MUTED,false));
-        balance=text(t("잔액을 확인하고 있어요","Checking your balance"),20,INK,true); wallet.addView(balance,lp(-1,-2,8,0,0,0)); addView(wallet,lp(-1,-2,0,0,0,24));
-        addView(text(t("충전 상품","Top-up products"),19,INK,true),lp(-1,-2,0,0,0,12));
-        packs=new LinearLayout(activity); packs.setOrientation(VERTICAL); addView(packs);
+        balance=text(t("잔액을 확인하고 있어요","Checking your balance"),20,INK,true); wallet.addView(balance,lp(-1,-2,8,0,0,0)); body.addView(wallet,lp(-1,-2,0,0,0,24));
+        body.addView(text(t("충전 상품","Top-up products"),19,INK,true),lp(-1,-2,0,0,0,12));
+        packs=new LinearLayout(activity); packs.setOrientation(VERTICAL); body.addView(packs);
         loadingRow();
         LinearLayout summary=card();
         summary.addView(text(t("결제 예정","Order summary"),13,MUTED,false));
         LinearLayout summaryLine=new LinearLayout(activity); summaryLine.setGravity(Gravity.CENTER_VERTICAL);
         summaryCredits=text(t("상품을 선택해 주세요","Select a package"),18,INK,true); summaryLine.addView(summaryCredits,new LinearLayout.LayoutParams(0,-2,1));
         summaryPrice=text(t("Google Play 가격","Google Play price"),16,INK,true); summaryLine.addView(summaryPrice); summary.addView(summaryLine,lp(-1,-2,8,0,0,0));
-        addView(summary,lp(-1,-2,18,0,0,0));
+        body.addView(summary,lp(-1,-2,18,0,0,0));
         controller=new PlayCreditBilling(activity,backend,this);
 
-        Space spacer=new Space(activity); addView(spacer,new LinearLayout.LayoutParams(-1,0,1));
-        status=text(t("Google Play 가격을 불러오는 중","Loading Google Play prices"),13,MUTED,false); status.setGravity(Gravity.CENTER); addView(status,lp(-1,-2,0,0,0,14));
+        // Only the list scrolls; the status line and pay button stay on screen.
+        ScrollView scroll=new ScrollView(activity); scroll.addView(body,new ScrollView.LayoutParams(-1,-2)); addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        status=text(t("Google Play 가격을 불러오는 중","Loading Google Play prices"),13,MUTED,false); status.setGravity(Gravity.CENTER); addView(status,lp(-1,-2,10,0,0,12));
         payButton=text(t("상품을 선택해 주세요","Select a package"),17,Color.WHITE,true); payButton.setGravity(Gravity.CENTER); payButton.setEnabled(false); payButton.setAlpha(.45f); payButton.setBackground(round(PRIMARY,12)); payButton.setOnClickListener(v->{if(selected!=null)controller.buy(selected.productId);}); addView(payButton,lp(-1,60,0,0,0,0));
         controller.connect();
     }
