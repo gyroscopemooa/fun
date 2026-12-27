@@ -1,0 +1,27 @@
+---
+import { detectLocale } from '../lib/i18n';
+
+// 웹 전용: data-web-only와 play-app 클래스로 앱 안에서는 숨긴다.
+const locale = detectLocale(Astro.url.pathname);
+const copy = locale === 'ko'
+  ? { title: 'ManyTool 안드로이드 앱', action: 'Google Play에서 받기' }
+  : locale === 'ja'
+    ? { title: 'ManyTool Androidアプリ', action: 'Google Playで入手' }
+    : locale === 'zh'
+      ? { title: 'ManyTool 安卓应用', action: '在 Google Play 下载' }
+      : { title: 'ManyTool for Android', action: 'Get it on Google Play' };
+const href = `https://play.google.com/store/apps/details?id=net.manytool.app&hl=${locale}`;
+---
+
+<a href={href} target="_blank" rel="noopener noreferrer" data-web-only class="google-play-link flex w-full max-w-md items-center gap-3 rounded-2xl bg-slate-950 px-4 py-2.5 text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
+  <img src="/brand/manytool-96.png" width="36" height="36" alt="" class="shrink-0 rounded-xl" loading="lazy" decoding="async" />
+  <span class="min-w-0 flex-1">
+    <span class="block text-xs font-medium text-slate-300">{copy.title}</span>
+    <span class="block text-sm font-bold">{copy.action}</span>
+  </span>
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" class="shrink-0"><path d="M6 4.5v15a1 1 0 0 0 1.5.87l13-7.500a1 1 0 0 0 0-1.740l-13-7.500A1 1 0 0 0 6 4.500Z"/></svg>
+</a>
+
+<style is:global>
+  .play-app .google-play-link { display: none; }
+</style>

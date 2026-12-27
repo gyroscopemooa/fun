@@ -2,6 +2,7 @@
 import { createTranslator, detectLocale } from '../lib/i18n';
 import { localizedHrefOrOriginal } from '../lib/locale-routes';
 import BugReport from './BugReport.astro';
+import GooglePlayLink from './GooglePlayLink.astro';
 
 const pathname = Astro.url.pathname;
 const locale = detectLocale(pathname);
@@ -31,6 +32,7 @@ const c = locale === 'ko'
       <a href={localizedHrefOrOriginal(locale, '/editorial-policy')} class="hover:underline">{t('footer.editorial')}</a>
       <a href={localizedHrefOrOriginal(locale, '/content-disclaimer')} class="hover:underline">{t('footer.disclaimer')}</a>
     </div>
+    <div class="md:col-span-2"><GooglePlayLink /></div>
     <details class="group md:col-span-2">
       <summary class="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm font-bold text-slate-700 hover:text-slate-950">
         <span class="text-xs transition-transform group-open:rotate-0 -rotate-90" aria-hidden="true">▼</span>

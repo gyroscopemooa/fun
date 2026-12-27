@@ -8,6 +8,7 @@ import AdSense from '../components/AdSense.astro';
 import SponsorBanner from '../components/SponsorBanner.astro';
 import Recommend from '../components/Recommend.astro';
 import Footer from '../components/Footer.astro';
+import GooglePlayLink from '../components/GooglePlayLink.astro';
 import HomeFamilyShowcase from '../components/HomeFamilyShowcase.astro';
 import AdsterraBanner from '../components/ads/AdsterraBanner.astro';
 import AdsterraRail from '../components/ads/AdsterraRail.astro';
@@ -373,6 +374,8 @@ const rows = Array.from({ length: rowCount }, (_, rowIndex) =>
 
 
       <HomeFamilyShowcase />
+
+      <div class="flex justify-center px-4 pb-3 lg:px-10"><GooglePlayLink /></div>
 
       <!-- 양쪽 여백 광고: 도구 카드부터 운영 기준 섹션까지 스크롤을 따라 내려온다 -->
       <div class="relative">
