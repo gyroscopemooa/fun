@@ -53,7 +53,7 @@ type JobResponse = {
 
 type ConfigResponse = {
   creditProducts?: { base?: unknown };
-  paymentMode?: 'mock' | 'polar';
+  paymentMode?: 'mock' | 'polar' | 'nicepay';
   paymentProducts?: {
     base?: boolean;
   };
@@ -61,14 +61,16 @@ type ConfigResponse = {
     openAiReady?: boolean;
     xaiReady?: boolean;
     polarReady?: boolean;
+    nicepayReady?: boolean;
   };
 };
 
 type CheckoutResponse = {
   orderId?: string;
   status?: string;
-  paymentMode?: 'mock' | 'polar';
+  paymentMode?: 'mock' | 'polar' | 'nicepay';
   amount?: number;
+  amountKrw?: number;
   currency?: string;
   paid?: boolean;
   checkoutUrl?: string | null;
@@ -825,7 +827,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
   const [resultPrompt, setResultPrompt] = useState('');
   const [activeProvider, setActiveProvider] = useState<Provider>(DEFAULT_PROVIDER);
   const [errorMessage, setErrorMessage] = useState('');
-  const [paymentMode, setPaymentMode] = useState<'mock' | 'polar'>('mock');
+  const [paymentMode, setPaymentMode] = useState<'mock' | 'polar' | 'nicepay'>('mock');
   const [isPolarBaseReady, setIsPolarBaseReady] = useState(true);
   const [isPaid, setIsPaid] = useState(false);
   const [currentOrderId, setCurrentOrderId] = useState<string | null>(null);
@@ -866,8 +868,14 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
         const response = await fetch(`${API_BASE}/config`);
         const payload = await response.json().catch(() => null) as ConfigResponse | null;
         if (!response.ok || !payload || cancelled) return;
-        setPaymentMode(payload.paymentMode === 'polar' ? 'polar' : 'mock');
-        setIsPolarBaseReady(payload.paymentMode === 'polar' ? Boolean(payload.paymentProducts?.base || payload.creditProducts?.base) : true);
+        setPaymentMode(payload.paymentMode === 'polar' || payload.paymentMode === 'nicepay' ? payload.paymentMode : 'mock');
+        setIsPolarBaseReady(
+          payload.paymentMode === 'polar'
+            ? Boolean(payload.paymentProducts?.base || payload.creditProducts?.base)
+            : payload.paymentMode === 'nicepay'
+              ? Boolean(payload.readiness?.nicepayReady)
+              : true
+        );
         setProviderReadiness({
           openai: Boolean(payload.readiness?.openAiReady),
           xai: Boolean(payload.readiness?.xaiReady)
@@ -1095,7 +1103,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
       if (!isPolarBaseReady) {
         setIsModalOpen(true);
         setGenerationPhase('error');
-        setErrorMessage('Polar base product is not configured yet.');
+        setErrorMessage('결제 설정을 확인 중입니다. 잠시 후 다시 시도해 주세요.');
         return;
       }
       if (!isPaid) {
@@ -1502,7 +1510,7 @@ export default function AiImageGenerator({ locale = 'ko', initialMode = 'figure'
               void handleGenerate(DEFAULT_PROVIDER);
             }}
             className={`min-w-0 flex-1 truncate rounded-2xl px-4 py-3.5 text-base font-bold text-white transition ${
-              !uploadedImage || !providerReadiness[DEFAULT_PROVIDER] || (!inAndroidPlayTest && paymentMode === 'polar' && !isPolarBaseReady)
+              !uploadedImage || !providerReadiness[DEFAULT_PROVIDER] || (!inAndroidPlayTest && paymentMode !== 'mock' && !isPolarBaseReady)
                 ? 'cursor-not-allowed bg-slate-300'
                 : 'bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 hover:scale-[1.01]'
             }`}

@@ -30,6 +30,21 @@ import { buildNameExplanation } from './naming/description.js';
 import { PACKS as CREDIT_PACKS } from './credits/pricing.js';
 import { installCreditRoutes } from './credits/routes.js';
 import { installPlayCreditRoutes } from './credits/play.js';
+import {
+  NICEPAY_SUCCESS_CODES,
+  approveNicepayPayment,
+  buildNicepayWindowFields,
+  cancelNicepayPayment,
+  createNicepayOrderStore,
+  getNicepayConfig,
+  isAllowedNicepayUrl,
+  netCancelNicepayPayment,
+  nicepayMoidForOrder,
+  renderNicepayPayPage,
+  resolveNicepayPriceKrw,
+  verifyNicepayAuthSignature,
+  verifyNicepayResultSignature
+} from './payments/nicepay.js';
 
 const app = express();
 const port = Number(process.env.PORT ?? 8787);
@@ -129,6 +144,7 @@ app.use(express.json({
     req.rawBody = Buffer.from(buffer);
   }
 }));
+app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 app.use('/files', express.static(rootDir));
 
 // Credit money and login tokens must never live under the public /files mount.
@@ -553,6 +569,7 @@ app.get('/config', (_req, res) => {
       removeBgReady,
       photoroomReady,
       polarReady: Boolean(process.env.POLAR_ACCESS_TOKEN) && (polarBaseReady || detailPageTiersReady),
+      nicepayReady: getNicepayConfig().ready,
       polarAddonReady,
       ffmpegReady,
       videoConverterReady: ffmpegReady
@@ -1825,7 +1842,8 @@ const createPolarCheckout = async ({ order, productId, clientSessionId = null })
 
   if (!response.ok) {
     const reason = await response.text();
-    throw new Error(`polar checkout create failed: ${response.status} ${reason}`);
+    console.error('[manytool-payment] polar checkout create failed', response.status, reason.slice(0, 500));
+    throw new Error('결제창을 열지 못했습니다. 잠시 후 다시 시도해 주세요.');
   }
   const checkout = await response.json();
   const checkoutId = checkout?.id ?? null;
@@ -1910,7 +1928,8 @@ const createPolarRefund = async ({ order, reason = 'service_disruption' }) => {
 
   if (!response.ok) {
     const reasonText = await response.text();
-    throw new Error(`polar refund create failed: ${response.status} ${reasonText}`);
+    console.error('[manytool-payment] polar refund create failed', response.status, reasonText.slice(0, 500));
+    throw new Error('환불 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.');
   }
 
   return response.json();
@@ -1920,6 +1939,32 @@ const autoRefundOrder = async (order, reason = 'service_disruption') => {
   if (order?.paymentMode === 'credits') {
     creditStore.restore(order.id);
     return { order: creditStore.order(order.id), attempted: true, refunded: true, refundStatus: 'succeeded' };
+  }
+  if (order?.paymentMode === 'nicepay' && order.status === 'paid' && order.refundStatus !== 'succeeded') {
+    const config = getNicepayConfig();
+    if (!config.ready || !order.nicepayTid) throw new Error('nicepay refund is not configured');
+    const cancel = await cancelNicepayPayment({ order, config, reason });
+    const result = cancel.data ?? {};
+    const cancelled = cancel.ok
+      && ['2001', '2211'].includes(result.ResultCode)
+      && result.MID === config.mid
+      && Number(result.CancelAmt) === order.amountKrw
+      && verifyNicepayResultSignature({
+        tid: result.TID, mid: result.MID, amt: result.CancelAmt,
+        signature: result.Signature, merchantKey: config.merchantKey
+      });
+    if (!cancelled) throw new Error('nicepay cancel failed');
+    const nextOrder = {
+      ...order,
+      status: 'refunded',
+      refundedAt: new Date().toISOString(),
+      refundId: result.TID ?? null,
+      refundStatus: 'succeeded',
+      refundError: null
+    };
+    db.orders.set(order.id, nextOrder);
+    persistNicepayOrder(nextOrder);
+    return { order: nextOrder, attempted: true, refunded: true, refundStatus: 'succeeded' };
   }
   if (!order || order.paymentMode !== 'polar') {
     return {
@@ -1980,7 +2025,8 @@ const fetchPolarCheckout = async (checkoutId) => {
 
   if (!response.ok) {
     const reasonText = await response.text();
-    throw new Error(`polar checkout get failed: ${response.status} ${reasonText}`);
+    console.error('[manytool-payment] polar checkout get failed', response.status, reasonText.slice(0, 500));
+    throw new Error('결제 상태를 확인하지 못했습니다.');
   }
 
   return response.json();
@@ -3237,6 +3283,132 @@ app.get('/jobs/alerts', async (req, res) => {
   });
 });
 
+
+// --- NICEPAY (PAYMENT_MODE=nicepay) ---------------------------------------
+const nicepayOrderStore = createNicepayOrderStore(
+  path.resolve(process.env.NICEPAY_ORDERS_PATH || path.join(thisDir, '..', 'private-payment-data', 'nicepay-orders.json'))
+);
+for (const saved of nicepayOrderStore.all()) {
+  if (saved?.id && !db.orders.has(saved.id)) db.orders.set(saved.id, saved);
+}
+const persistNicepayOrder = (order) => {
+  if (order?.paymentMode !== 'nicepay') return;
+  try {
+    nicepayOrderStore.save(order);
+  } catch (error) {
+    console.error('[manytool-payment] nicepay order persist failed', error.message);
+  }
+};
+const findOrderByNicepayMoid = (moid) => {
+  for (const order of db.orders.values()) {
+    if (order?.nicepayMoid && order.nicepayMoid === moid) return order;
+  }
+  return null;
+};
+const nicepayRedirectUrl = (order, paymentState) => {
+  const base = order.successUrl ?? order.returnUrl ?? process.env.PUBLIC_WEB_BASE_URL ?? 'https://manytool.net';
+  try {
+    const url = new URL(base);
+    url.searchParams.set('orderId', order.id);
+    url.searchParams.set('payment', paymentState);
+    return url.toString();
+  } catch {
+    return `https://manytool.net/?orderId=${encodeURIComponent(order.id)}&payment=${paymentState}`;
+  }
+};
+
+app.get('/nicepay/pay/:orderId', (req, res) => {
+  const config = getNicepayConfig();
+  const order = db.orders.get(req.params.orderId);
+  if (!order || order.paymentMode !== 'nicepay' || order.status !== 'pending' || !config.ready) {
+    return res.status(404).type('html').send('<!doctype html><html lang="ko"><meta charset="utf-8"><body><p>결제 정보를 찾을 수 없습니다. 상품 화면에서 다시 시도해 주세요.</p></body></html>');
+  }
+  const fields = buildNicepayWindowFields({ order, config });
+  res.set('Cache-Control', 'no-store');
+  return res.type('html').send(renderNicepayPayPage({
+    fields,
+    cancelUrl: nicepayRedirectUrl(order, 'cancelled')
+  }));
+});
+
+app.post('/nicepay/return', async (req, res) => {
+  const config = getNicepayConfig();
+  const auth = req.body ?? {};
+  const order = typeof auth.Moid === 'string' ? findOrderByNicepayMoid(auth.Moid) : null;
+  if (!order || order.paymentMode !== 'nicepay') {
+    return res.status(400).type('html').send('<!doctype html><html lang="ko"><meta charset="utf-8"><body><p>주문 정보를 확인할 수 없습니다.</p></body></html>');
+  }
+  const fail = (status, code) => {
+    if (order.status === 'pending') {
+      order.status = status;
+      order.nicepayResultCode = code ?? null;
+      db.orders.set(order.id, order);
+      persistNicepayOrder(order);
+    }
+    return res.redirect(303, nicepayRedirectUrl(order, status === 'cancelled' ? 'cancelled' : 'failed'));
+  };
+  if (order.status === 'paid') return res.redirect(303, nicepayRedirectUrl(order, 'paid'));
+  if (!config.ready) return fail('failed', 'config');
+  if (auth.AuthResultCode !== '0000') {
+    console.warn('[manytool-payment] nicepay auth failed', auth.AuthResultCode);
+    return fail('failed', auth.AuthResultCode);
+  }
+  const amt = Number(auth.Amt);
+  const verified = auth.MID === config.mid
+    && Number.isInteger(amt) && amt === order.amountKrw
+    && typeof auth.AuthToken === 'string' && auth.AuthToken.length > 0
+    && typeof auth.TxTid === 'string' && auth.TxTid.length > 0
+    && isAllowedNicepayUrl(auth.NextAppURL)
+    && verifyNicepayAuthSignature({
+      authToken: auth.AuthToken, mid: auth.MID, amt: auth.Amt,
+      signature: auth.Signature, merchantKey: config.merchantKey
+    });
+  if (!verified) {
+    console.warn('[manytool-payment] nicepay auth verification failed', order.id);
+    return fail('failed', 'verify');
+  }
+
+  let approval;
+  try {
+    approval = await approveNicepayPayment({ auth, config });
+  } catch (error) {
+    // Approval response unknown: net-cancel so PG and local state cannot diverge.
+    console.error('[manytool-payment] nicepay approval request failed', error.message);
+    await netCancelNicepayPayment({ auth, config }).catch(() => null);
+    return fail('failed', 'approval-network');
+  }
+  const result = approval.data ?? {};
+  const successCode = NICEPAY_SUCCESS_CODES[config.payMethod];
+  const approved = approval.ok
+    && result.ResultCode === successCode
+    && result.MID === config.mid
+    && result.Moid === order.nicepayMoid
+    && Number(result.Amt) === order.amountKrw
+    && typeof result.TID === 'string' && result.TID.length > 0
+    && verifyNicepayResultSignature({
+      tid: result.TID, mid: result.MID, amt: result.Amt,
+      signature: result.Signature, merchantKey: config.merchantKey
+    });
+  if (!approved) {
+    console.warn('[manytool-payment] nicepay approval failed', result.ResultCode ?? approval.status);
+    if (approval.ok && result.ResultCode === successCode) {
+      // Approved at PG but failed local verification: net-cancel to be safe.
+      await netCancelNicepayPayment({ auth, config }).catch(() => null);
+    }
+    return fail('failed', result.ResultCode ?? 'approval');
+  }
+
+  order.status = 'paid';
+  order.paidAt = new Date().toISOString();
+  order.nicepayTid = result.TID;
+  order.nicepayAuthCode = result.AuthCode ?? null;
+  order.nicepayResultCode = result.ResultCode;
+  order.nicepayPayMethod = result.PayMethod ?? config.payMethod;
+  db.orders.set(order.id, order);
+  persistNicepayOrder(order);
+  return res.redirect(303, nicepayRedirectUrl(order, 'paid'));
+});
+
 app.post('/checkout', async (req, res) => {
   const {
     productType = 'add2',
@@ -3251,7 +3423,7 @@ app.post('/checkout', async (req, res) => {
     detailPageRequest = null
   } = req.body ?? {};
 
-  if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+  if (paymentMode !== 'nicepay' && (!Number.isFinite(Number(amount)) || Number(amount) <= 0)) {
     return res.status(400).json({ error: 'valid amount is required' });
   }
 
@@ -3273,6 +3445,12 @@ app.post('/checkout', async (req, res) => {
     paymentMode,
     polarCheckoutId: null,
     checkoutUrl: null,
+    amountKrw: null,
+    nicepayMoid: null,
+    nicepayTid: null,
+    nicepayAuthCode: null,
+    nicepayResultCode: null,
+    nicepayPayMethod: null,
     createdAt: new Date().toISOString(),
     paidAt: null,
     refundedAt: null,
@@ -3316,7 +3494,21 @@ app.post('/checkout', async (req, res) => {
   db.orders.set(orderId, order);
 
   try {
-    if (paymentMode === 'polar') {
+    if (paymentMode === 'nicepay') {
+      const config = getNicepayConfig();
+      if (!config.ready) throw new Error('결제 설정을 확인 중입니다. 잠시 후 다시 시도해 주세요.');
+      const amountKrw = resolveNicepayPriceKrw(order);
+      if (!amountKrw) throw new Error('이 상품은 카드결제 준비 중입니다.');
+      order.amountKrw = amountKrw;
+      order.amount = amountKrw;
+      order.currency = 'KRW';
+      order.provider = 'nicepay';
+      order.nicepayMoid = nicepayMoidForOrder(order.id);
+      order.checkoutUrl = `${config.apiBase}/nicepay/pay/${order.id}`;
+      order.status = 'pending';
+      db.orders.set(orderId, order);
+      persistNicepayOrder(order);
+    } else if (paymentMode === 'polar') {
       const productId = productType === 'detail_page'
         ? getDetailPageTierProductId(order.detailPageRequest?.pageCount)
         : getPolarProductIdByType(productType);
@@ -3334,13 +3526,18 @@ app.post('/checkout', async (req, res) => {
       amount: order.amount,
       currency: order.currency,
       paid: order.status === 'paid',
-      checkoutUrl: order.checkoutUrl
+      checkoutUrl: order.checkoutUrl,
+      ...(paymentMode === 'nicepay' ? { amountKrw: order.amountKrw } : {})
     });
   } catch (error) {
     order.status = 'failed';
     order.error = error.message;
     db.orders.set(orderId, order);
-    return res.status(500).json({ error: error.message, orderId: order.id, status: order.status });
+    persistNicepayOrder(order);
+    const clientError = /[가-힣]/.test(error.message)
+      ? error.message
+      : '결제창을 열지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    return res.status(500).json({ error: clientError, orderId: order.id, status: order.status });
   }
 });
 
@@ -3411,6 +3608,36 @@ app.post('/refund', async (req, res) => {
   }
 
   try {
+    if (order.paymentMode === 'nicepay') {
+      const config = getNicepayConfig();
+      if (!config.ready || !order.nicepayTid) {
+        return res.status(500).json({ error: '환불 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.', orderId, refundStatus: 'failed' });
+      }
+      const cancel = await cancelNicepayPayment({ order, config, reason });
+      const result = cancel.data ?? {};
+      const cancelled = cancel.ok
+        && ['2001', '2211'].includes(result.ResultCode)
+        && result.MID === config.mid
+        && Number(result.CancelAmt) === order.amountKrw
+        && verifyNicepayResultSignature({
+          tid: result.TID, mid: result.MID, amt: result.CancelAmt,
+          signature: result.Signature, merchantKey: config.merchantKey
+        });
+      if (!cancelled) {
+        console.warn('[manytool-payment] nicepay cancel failed', result.ResultCode ?? cancel.status);
+        return res.status(500).json({ error: '환불 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.', orderId, refundStatus: 'failed' });
+      }
+      const next = {
+        ...order,
+        status: 'refunded',
+        refundedAt: new Date().toISOString(),
+        refundId: result.TID ?? null,
+        refundStatus: 'succeeded'
+      };
+      db.orders.set(orderId, next);
+      persistNicepayOrder(next);
+      return res.json({ ok: true, orderId, status: next.status, refundStatus: 'succeeded', refundId: next.refundId });
+    }
     const refund = await createPolarRefund({ order, reason });
     const refundStatus = String(refund?.status ?? 'pending').toLowerCase();
     const next = {
@@ -3436,7 +3663,7 @@ app.post('/refund', async (req, res) => {
       refundError: error.message
     };
     db.orders.set(orderId, next);
-    return res.status(500).json({ error: error.message, orderId, refundStatus: 'failed' });
+    return res.status(500).json({ error: '환불 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.', orderId, refundStatus: 'failed' });
   }
 });
 
@@ -3444,7 +3671,13 @@ app.get('/order/:id', async (req, res) => {
   const current = db.orders.get(req.params.id);
   const order = await refreshOrderFromPolarIfNeeded(current);
   if (!order) return res.status(404).json({ error: 'order not found' });
-  return res.json(order);
+  const {
+    payload, polarCheckoutPayload, refundPayload, emailPayload,
+    aiImageEmailPayload, aiPersonalColorEmailPayload,
+    aiManseryeokEmailPayload, aiNamePremiumEmailPayload, error,
+    ...publicOrder
+  } = order;
+  return res.json(publicOrder);
 });
 
 app.get('/download/:candidateId', (req, res) => {
