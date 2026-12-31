@@ -45,6 +45,7 @@ import {
   verifyNicepayAuthSignature,
   verifyNicepayResultSignature
 } from './payments/nicepay.js';
+import { sendPaymentNotifyEmail } from './payments/notify.js';
 
 const app = express();
 const port = Number(process.env.PORT ?? 8787);
@@ -3406,6 +3407,24 @@ app.post('/nicepay/return', async (req, res) => {
   order.nicepayPayMethod = result.PayMethod ?? config.payMethod;
   db.orders.set(order.id, order);
   persistNicepayOrder(order);
+  // Admin notification; failure must never affect the paid order/redirect.
+  if (order.adminNotifyStatus !== 'sent') {
+    sendPaymentNotifyEmail({
+      order,
+      resend: getResendConfig(),
+      to: getFirstEnv('PAYMENT_NOTIFY_EMAIL', 'ADMIN_NOTIFY_EMAIL') ?? 'support@manytool.net',
+    }).then((result) => {
+      order.adminNotifyStatus = result.skipped ? 'skipped' : 'sent';
+      order.adminNotifyAt = new Date().toISOString();
+      db.orders.set(order.id, order);
+      persistNicepayOrder(order);
+    }).catch((error) => {
+      order.adminNotifyStatus = 'failed';
+      console.error('[manytool-payment] payment notify email failed', error.message);
+      db.orders.set(order.id, order);
+      persistNicepayOrder(order);
+    });
+  }
   return res.redirect(303, nicepayRedirectUrl(order, 'paid'));
 });
 
